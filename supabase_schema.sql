@@ -347,6 +347,17 @@ CREATE POLICY "Public read categories" ON public.categories FOR SELECT USING (TR
 CREATE POLICY "Public read products" ON public.products FOR SELECT USING (TRUE);
 CREATE POLICY "Public read projects" ON public.projects FOR SELECT USING (TRUE);
 
+-- ==================== EXPLICIT PERMISSIONS FOR SERVER BACKEND (service_role) ====================
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON SEQUENCES TO service_role;
+
+-- Read-only catalog grants for public storefront queries (no direct writes)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT ON public.bank_accounts, public.payment_gateways, public.categories, public.products, public.projects TO anon, authenticated;
+
 -- ==================== STORAGE BUCKET FOR UPLOADED IMAGES ====================
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES ('norvik-media', 'norvik-media', TRUE, 4194304, ARRAY['image/jpeg', 'image/png', 'image/webp'])

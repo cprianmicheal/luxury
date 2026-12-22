@@ -71,6 +71,9 @@ function formatSupabaseError(err: { message?: string; details?: string; code?: s
   if (!err) return 'Unknown Supabase database error.';
   const msg = String(err.message || err.details || 'Database request failed');
   const code = String(err.code || '');
+  if (code === '42501' || /permission denied for table/i.test(msg)) {
+    return 'Supabase blocked table access for service_role. Run the GRANT permissions SQL from supabase_schema.sql in Supabase -> SQL Editor.';
+  }
   if (/invalid api key|jwt|401|403/i.test(msg)) {
     return 'Supabase rejected your SUPABASE_SERVICE_ROLE_KEY. Copy the exact service_role key from Supabase -> Settings -> API.';
   }
