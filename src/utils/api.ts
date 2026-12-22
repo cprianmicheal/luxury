@@ -10,6 +10,11 @@ export interface ApiHealthResult {
   ok: boolean;
   configured: boolean;
   storageMode: 'supabase' | 'local';
+  supabaseHost?: string | null;
+  connected?: boolean;
+  categoryCount?: number;
+  productCount?: number;
+  error?: string;
 }
 
 export interface AdminStatusResult {
@@ -55,6 +60,22 @@ async function requestJson<T>(
 
 export function fetchApiHealth(): Promise<ApiHealthResult> {
   return requestJson<ApiHealthResult>('/api/health');
+}
+
+export async function checkApiConnection(): Promise<ApiHealthResult> {
+  try {
+    const res = await fetch('/api/health?check=1', { cache: 'no-store' });
+    const parsed = (await res.json()) as ApiHealthResult;
+    return parsed;
+  } catch {
+    return {
+      ok: false,
+      configured: false,
+      storageMode: 'local',
+      connected: false,
+      error: 'Backend API endpoint could not be reached. Ensure your server or serverless function is deployed.',
+    };
+  }
 }
 
 export function fetchPublicStore(): Promise<{ configured: boolean; store: StoreData | null }> {

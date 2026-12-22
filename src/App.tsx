@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CART_STORAGE_KEY,
   FALLBACK_IMG,
@@ -9,7 +9,7 @@ import {
   loadStore,
   safeSetStorage,
 } from './data/defaultData';
-import {
+import type {
   CartItem,
   CustomerAccount,
   CustomRequest,
@@ -18,13 +18,17 @@ import {
   PageView,
   StoreData,
 } from './types';
+import { SiteHeader } from './components/SiteHeader';
+import { SiteFooter } from './components/SiteFooter';
+import { CartDrawer } from './components/CartDrawer';
 import { PageViews } from './components/PageViews';
 import { StoreModals } from './components/StoreModals';
 import { AdminPortalModal } from './components/AdminPortalModal';
 import { AuthModal } from './components/AuthModal';
 import {
+  type ApiHealthResult,
+  checkApiConnection,
   fetchAdminStore,
-  fetchApiHealth,
   fetchPublicStore,
   saveAdminStore,
   submitRemoteSubscriber,
@@ -56,6 +60,7 @@ export default function App() {
   const [customerToken, setCustomerToken] = useState<string | null>(null);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [supabaseReady, setSupabaseReady] = useState<boolean>(false);
+  const [connectionInfo, setConnectionInfo] = useState<ApiHealthResult | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
   const [newsletterEmail, setNewsletterEmail] = useState<string>('');
@@ -76,13 +81,60 @@ export default function App() {
     [supabaseReady, signedInAccount, currentUserId, store.accounts]
   );
 
-  const showToast = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
-  };
+  const showToast = useCallback(
+    (message: string, type: 'success' | 'info' | 'error' = 'success') => {
+      const id = Date.now() + Math.random();
+      setToasts((prev) => [...prev, { id, message, type }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3600);
+    },
+    []
+  );
+
+  const testAndSyncConnection = useCallback(
+    async (silent = false): Promise<ApiHealthResult> => {
+      const health = await checkApiConnection();
+      setConnectionInfo(health);
+
+      if (!health.configured || !health.connected) {
+        setSupabaseReady(false);
+        if (!silent) {
+          showToast(
+            health.error || 'Supabase backend is not connected yet.',
+            'error'
+          );
+        }
+        return health;
+      }
+
+      try {
+        const res = await fetchPublicStore();
+        if (res.configured && res.store) {
+          setSupabaseReady(true);
+          if (res.store.products.length > 0 || res.store.categories.length > 0) {
+            setStore(res.store);
+            safeSetStorage(STORAGE_KEY, JSON.stringify(res.store));
+          }
+          if (!silent) {
+            showToast(
+              `Connected to ${health.supabaseHost || 'Supabase'} (${res.store.products.length} products loaded)!`
+            );
+          }
+        }
+      } catch (err) {
+        setSupabaseReady(false);
+        if (!silent) {
+          showToast(
+            err instanceof Error ? err.message : 'Failed to load catalog from Supabase.',
+            'error'
+          );
+        }
+      }
+      return health;
+    },
+    [showToast]
+  );
 
   const updateStore = (next: StoreData) => {
     setStore(next);
@@ -150,28 +202,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const health = await fetchApiHealth();
-        if (!active || !health.configured) return;
-        const res = await fetchPublicStore();
-        if (!active) return;
-        if (res.configured && res.store) {
-          setSupabaseReady(true);
-          if (res.store.products.length > 0 || res.store.categories.length > 0) {
-            setStore(res.store);
-            safeSetStorage(STORAGE_KEY, JSON.stringify(res.store));
-          }
-        }
-      } catch {
-        // Gracefully stay in local preview mode if API backend is unavailable
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
+    void testAndSyncConnection(true);
+  }, [testAndSyncConnection]);
 
   const handleImgFallback = (e: React.SyntheticEvent<HTMLImageElement>) => {
     e.currentTarget.onerror = null;
@@ -199,7 +231,6 @@ export default function App() {
     }
   };
 
-  // New Arrivals smooth leftward floating carousel (honors Admin drag-and-drop section placement)
   const orderedNewArrivals = useMemo(() => {
     const inSection = store.products.filter((p) => p.sections?.includes('new-arrivals'));
     if (inSection.length > 0) return inSection;
@@ -230,7 +261,7 @@ export default function App() {
       if (el && now > manualPauseUntilRef.current) {
         const halfWidth = el.scrollWidth / 2;
         if (halfWidth > 0) {
-          pixelCarry += dt * 44; // Smooth ~44px/s leftward product drift
+          pixelCarry += dt * 44;
           if (pixelCarry >= 1) {
             const step = Math.floor(pixelCarry);
             pixelCarry -= step;
@@ -268,7 +299,6 @@ export default function App() {
     }
   };
 
-  // All Products filterable grid on home (honors Admin drag-and-drop section placement)
   const homeFilteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = store.products.filter((p) => {
@@ -326,12 +356,8 @@ export default function App() {
 
   const handlePlaceOrder = (order: Order) => {
     if (supabaseReady) {
-      if (customerToken) {
-        setCustomerOrders((prev) => [order, ...prev]);
-      }
-      if (adminToken) {
-        setStore((prev) => ({ ...prev, orders: [order, ...prev.orders] }));
-      }
+      if (customerToken) setCustomerOrders((prev) => [order, ...prev]);
+      if (adminToken) setStore((prev) => ({ ...prev, orders: [order, ...prev.orders] }));
     } else {
       updateStore({ ...store, orders: [order, ...store.orders] });
     }
@@ -390,7 +416,6 @@ export default function App() {
 
   const cfg = store.siteConfig;
   const cleanPhone = (cfg.phone || '+2347067194177').replace(/[^+\d]/g, '');
-
   const customHeroProduct = store.products.find(
     (p) => p.id !== 'p1' && p.sections?.includes('hero')
   );
@@ -407,277 +432,40 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF5ED] text-[#2D1C12] flex flex-col">
-      {/* ==================== TOP HEADER / NAVBAR (Ivory + Light Beige Border) ==================== */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF8]/95 backdrop-blur-md border-b border-[#E5D9C8] shadow-xs">
-        <div className="max-w-[1280px] mx-auto px-3 sm:px-8 lg:px-12 h-16 flex items-center justify-between gap-2 sm:gap-6 min-w-0">
-          {/* Left: Clean Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveCategory('all');
-              setSearchQuery('');
-              navigateTo('home');
-            }}
-            className="font-extrabold text-lg sm:text-xl tracking-tight text-[#2D1C12] hover:text-[#B57C2E] whitespace-nowrap shrink-0 transition"
-          >
-            {cfg.brandName.charAt(0) + cfg.brandName.slice(1).toLowerCase()}
-          </button>
+      <SiteHeader
+        cfg={cfg}
+        categories={store.categories}
+        productCount={store.products.length}
+        activePage={activePage}
+        searchOpen={searchOpen}
+        searchQuery={searchQuery}
+        shopDropdownOpen={shopDropdownOpen}
+        mobileMenuOpen={mobileMenuOpen}
+        cartQty={cartDetails.totalQty}
+        currentUser={currentUser}
+        shopDropdownRef={shopDropdownRef}
+        mobileMenuRef={mobileMenuRef}
+        onResetHome={() => {
+          setActiveCategory('all');
+          setSearchQuery('');
+          navigateTo('home');
+        }}
+        onToggleShopDropdown={() => setShopDropdownOpen((v) => !v)}
+        onToggleSearch={() => setSearchOpen((v) => !v)}
+        onSearchChange={setSearchQuery}
+        onSearchSubmit={handleSearchSubmit}
+        onNavigate={navigateTo}
+        onScrollToSection={scrollToHomeSection}
+        onOpenCart={() => setCartOpen(true)}
+        onOpenAuth={() => setModal({ type: 'auth', initialTab: 'signin' })}
+        onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+        onCloseMobileMenu={() => setMobileMenuOpen(false)}
+      />
 
-          {/* Center: Clean Minimal Navigation Links */}
-          <nav className="hidden md:flex items-center gap-5 lg:gap-7 text-xs font-bold text-[#2D1C12]/85 min-w-0">
-            {/* Shop + Categories Dropdown */}
-            <div ref={shopDropdownRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setShopDropdownOpen((v) => !v)}
-                className={`flex items-center gap-1 whitespace-nowrap shrink-0 transition ${
-                  activePage === 'furniture' ? 'text-[#2D1C12] font-extrabold' : 'hover:text-[#B57C2E]'
-                }`}
-              >
-                <span>Shop</span>
-                <svg
-                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${shopDropdownOpen ? 'rotate-180' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.6"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {shopDropdownOpen && (
-                <div className="modal-fade absolute left-0 top-full mt-3 w-56 max-w-[calc(100vw-2rem)] bg-[#FFFDF8] rounded-xl shadow-[0_18px_45px_rgba(45,28,18,0.14)] border border-[#E5D9C8] py-2 z-50">
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('furniture', 'all')}
-                    className="w-full text-left px-4 py-2 text-xs font-bold text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] border-b border-[#E5D9C8] transition"
-                  >
-                    All Products ({store.products.length})
-                  </button>
-                  {store.categories.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => navigateTo('furniture', cat.id)}
-                      className="w-full text-left px-4 py-2 text-xs font-semibold text-[#2D1C12]/80 hover:bg-[#D19A4A] hover:text-[#23140B] transition"
-                    >
-                      {cat.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => scrollToHomeSection('newArrivals')}
-              className="whitespace-nowrap shrink-0 hover:text-[#B57C2E] transition"
-            >
-              New Arrivals
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateTo('custom-order')}
-              className={`whitespace-nowrap shrink-0 transition ${
-                activePage === 'custom-order' ? 'text-[#2D1C12] font-semibold' : 'hover:text-[#B57C2E]'
-              }`}
-            >
-              Custom Order
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateTo('projects')}
-              className={`whitespace-nowrap shrink-0 transition ${
-                activePage === 'projects' ? 'text-[#2D1C12] font-semibold' : 'hover:text-[#B57C2E]'
-              }`}
-            >
-              Projects
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateTo('about')}
-              className={`whitespace-nowrap shrink-0 transition ${
-                activePage === 'about' ? 'text-[#2D1C12] font-semibold' : 'hover:text-[#B57C2E]'
-              }`}
-            >
-              About Us
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateTo('contact')}
-              className={`whitespace-nowrap shrink-0 transition ${
-                activePage === 'contact' ? 'text-[#2D1C12] font-semibold' : 'hover:text-[#B57C2E]'
-              }`}
-            >
-              Contact
-            </button>
-          </nav>
-
-          {/* Right: Search, Cart, User Account Icons + Responsive Menu Toggle */}
-          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
-            {searchOpen && (
-              <form
-                onSubmit={handleSearchSubmit}
-                className="hidden sm:flex items-center bg-[#FAF5ED] border border-[#E5D9C8] rounded-full px-3.5 py-1.5 w-40 md:w-52 max-w-full"
-              >
-                <input
-                  type="text"
-                  autoFocus
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search furniture..."
-                  className="w-full min-w-0 text-xs font-semibold text-[#2D1C12] placeholder:text-[#7A6555] bg-transparent focus:outline-none"
-                />
-              </form>
-            )}
-
-            {/* Search Icon */}
-            <button
-              type="button"
-              onClick={() => setSearchOpen((v) => !v)}
-              aria-label="Search furniture"
-              className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
-            >
-              <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-              </svg>
-            </button>
-
-            {/* Cart Icon */}
-            <button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              aria-label="Open Cart"
-              className="relative w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
-            >
-              <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
-                />
-              </svg>
-              {cartDetails.totalQty > 0 && (
-                <span className="absolute top-0 right-0 bg-[#D19A4A] text-[#23140B] text-[9px] font-extrabold w-4 h-4 rounded-full flex items-center justify-center tabular-nums">
-                  {cartDetails.totalQty}
-                </span>
-              )}
-            </button>
-
-            {/* User Account / Sign In Icon */}
-            <button
-              type="button"
-              onClick={() => setModal({ type: 'auth', initialTab: 'signin' })}
-              aria-label={currentUser ? `Account: ${currentUser.name}` : 'Sign In or Create Account'}
-              title={currentUser ? `Signed in as ${currentUser.name}` : 'Sign In / Create Account'}
-              className="relative h-9 min-w-[36px] px-2 shrink-0 rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition flex items-center justify-center gap-1.5"
-            >
-              <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-              {currentUser && (
-                <>
-                  <span className="hidden lg:inline text-[11px] font-bold max-w-[80px] truncate">
-                    {currentUser.name.split(' ')[0]}
-                  </span>
-                  <span className="lg:hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#B57C2E]" />
-                </>
-              )}
-            </button>
-
-            {/* Mobile / Full Menu Dropdown Toggle */}
-            <div ref={mobileMenuRef} className="relative md:hidden shrink-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen((v) => !v)}
-                aria-label="Toggle Menu"
-                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
-              >
-                <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.6" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              </button>
-
-              {mobileMenuOpen && (
-                <div className="modal-fade absolute right-0 top-full mt-3 w-72 max-w-[calc(100vw-1.5rem)] bg-[#FFFDF8] rounded-2xl shadow-[0_22px_55px_rgba(45,28,18,0.16)] border border-[#E5D9C8] p-4 z-50 space-y-3">
-                  <form
-                    onSubmit={handleSearchSubmit}
-                    className="flex items-center bg-[#FAF5ED] border border-[#E5D9C8] rounded-full px-3 py-1.5"
-                  >
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search furniture..."
-                      className="w-full text-xs text-[#2D1C12] placeholder:text-[#7A6555] bg-transparent focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2 transition"
-                    >
-                      Go
-                    </button>
-                  </form>
-
-                  <div className="space-y-1">
-                    {[
-                      { id: 'home' as PageView, label: 'Home' },
-                      { id: 'furniture' as PageView, label: 'Shop All Products' },
-                      { id: 'custom-order' as PageView, label: 'Custom Order' },
-                      { id: 'projects' as PageView, label: 'Projects' },
-                      { id: 'about' as PageView, label: 'About Us' },
-                      { id: 'contact' as PageView, label: 'Contact' },
-                      { id: 'track-order' as PageView, label: 'Track Order' },
-                    ].map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => navigateTo(item.id, item.id === 'furniture' ? 'all' : undefined)}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition ${
-                          activePage === item.id
-                            ? 'bg-[#D19A4A] text-[#23140B] font-semibold'
-                            : 'text-[#6E5849] hover:bg-[#D19A4A] hover:text-[#23140B]'
-                        }`}
-                      >
-                        <span>{item.label}</span>
-                        <span>&rarr;</span>
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        setModal({ type: 'auth', initialTab: 'signin' });
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] flex items-center justify-between transition"
-                    >
-                      <span>{currentUser ? `Account (${currentUser.name.split(' ')[0]})` : 'Sign In / Create Account'}</span>
-                      <span>&rarr;</span>
-                    </button>
-                  </div>
-
-                  <div className="border-t border-[#E5D9C8] pt-2.5 flex items-center justify-between text-[11px] text-[#7A6555]">
-                    <span>{cfg.phone}</span>
-                    <span>{cfg.hours}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* ==================== PAGE ROUTER ==================== */}
       <main className="flex-1 bg-[#FAF5ED]">
         {activePage === 'home' ? (
           <>
-            {/* ==================== 1. FULL-BLEED STUDIO HERO (H1 + Two Buttons Only) ==================== */}
+            {/* 1. HERO */}
             <section className="relative w-full min-h-[540px] sm:min-h-[620px] lg:min-h-[680px] flex items-center justify-center overflow-hidden bg-[#2D1C12]">
               <img
                 src={heroBgImage}
@@ -687,26 +475,24 @@ export default function App() {
                 className="absolute inset-0 w-full h-full object-cover object-center"
               />
               <div className="absolute inset-0 bg-gradient-to-b from-[#2D1C12]/60 via-[#2D1C12]/25 to-[#2D1C12]/70" />
-
               <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 text-center space-y-6">
-                <h1 className="text-3xl sm:text-5xl lg:text-[58px] font-bold uppercase tracking-tight leading-[1.08] text-[#FFFDF8] drop-shadow-[0_6px_24px_rgba(45,28,18,0.55)] text-balance">
+                <h1 className="text-3xl sm:text-5xl lg:text-[58px] font-extrabold uppercase tracking-tight leading-[1.08] text-[#FFFDF8] drop-shadow-[0_6px_24px_rgba(45,28,18,0.55)] text-balance">
                   MODERN FURNITURE
                   <br />
                   FOR MODERN LIVING
                 </h1>
-
                 <div className="flex flex-wrap items-center justify-center gap-3.5">
                   <button
                     type="button"
                     onClick={() => scrollToHomeSection('allProducts')}
-                    className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs sm:text-sm font-semibold px-8 py-3 rounded-full shadow-xl transition active:scale-95"
+                    className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs sm:text-sm font-bold px-8 py-3 rounded-full shadow-xl transition active:scale-95"
                   >
                     Shop Now
                   </button>
                   <button
                     type="button"
                     onClick={() => navigateTo('custom-order')}
-                    className="bg-[#FFFDF8] border border-[#E5D9C8] hover:bg-[#B57C2E] hover:text-[#1D1008] hover:border-[#B57C2E] text-[#2D1C12] text-xs sm:text-sm font-semibold px-8 py-3 rounded-full shadow-xl transition active:scale-95"
+                    className="bg-[#FFFDF8] border border-[#E5D9C8] hover:bg-[#B57C2E] hover:text-[#1D1008] hover:border-[#B57C2E] text-[#2D1C12] text-xs sm:text-sm font-bold px-8 py-3 rounded-full shadow-xl transition active:scale-95"
                   >
                     Custom Design
                   </button>
@@ -714,10 +500,9 @@ export default function App() {
               </div>
             </section>
 
-            {/* ==================== 2. NEW ARRIVALS SECTION (Separated & Shifted Down + Bedroom Backdrop + Smooth Leftward Floating Scroll) ==================== */}
+            {/* 2. NEW ARRIVALS */}
             <div className="bg-[#FAF5ED] py-6 sm:py-9" />
             <section id="newArrivals" className="relative overflow-hidden bg-[#FFFDF8] border-y border-[#E5D9C8] py-14 sm:py-20">
-              {/* Beautiful Interior Bedroom Background Image */}
               <img
                 src="/src/assets/images/new_arrivals_bedroom_bg_1795846150700.jpg"
                 alt="Luxury interior bedroom backdrop"
@@ -725,17 +510,13 @@ export default function App() {
                 onError={handleImgFallback}
                 className="absolute inset-0 w-full h-full object-cover object-center scale-105"
               />
-              {/* Warm dark brown scrim for crisp Ivory typography over bedroom photo */}
               <div className="absolute inset-0 bg-gradient-to-b from-[#2D1C12]/60 via-[#2D1C12]/35 to-[#2D1C12]/70" />
-
               <div className="relative z-10 max-w-[1360px] mx-auto px-5 sm:px-8 lg:px-12">
                 <div className="text-center max-w-xl mx-auto mb-10">
-                  <h2 className="text-2xl sm:text-4xl font-bold uppercase tracking-tight text-[#FFFDF8] drop-shadow-sm">
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#FFFDF8] drop-shadow-sm">
                     NEW ARRIVALS
                   </h2>
                 </div>
-
-                {/* Horizontal Scrollable & Smooth Leftward-Floating Track */}
                 <div
                   ref={arrivalsScrollRef}
                   onMouseEnter={() => setIsArrivalsHovered(true)}
@@ -774,7 +555,6 @@ export default function App() {
                             </svg>
                           </button>
                         </div>
-
                         <div className="flex items-start justify-between gap-2 px-0.5 min-w-0">
                           <h3
                             onClick={() => setModal({ type: 'product', productId: product.id })}
@@ -782,11 +562,11 @@ export default function App() {
                           >
                             {product.name}
                           </h3>
-                          <span className="text-xs font-bold text-[#2D1C12] tabular-nums shrink-0">
+                          <span className="text-xs font-extrabold text-[#2D1C12] tabular-nums shrink-0">
                             {formatNaira(product.price)}
                           </span>
                         </div>
-                        <div className="text-[11px] text-[#7A6555] mt-0.5 px-0.5 flex items-center gap-1.5">
+                        <div className="text-[11px] font-semibold text-[#7A6555] mt-0.5 px-0.5 flex items-center gap-1.5">
                           <span className="text-[#D19A4A]">&#9733;</span>
                           <span>4.9</span>
                           <span aria-hidden="true">&middot;</span>
@@ -796,8 +576,6 @@ export default function App() {
                     );
                   })}
                 </div>
-
-                {/* Back & Forward Icon Controls */}
                 <div className="flex items-center justify-center gap-3 mt-6">
                   <button
                     type="button"
@@ -810,7 +588,6 @@ export default function App() {
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
                     </svg>
                   </button>
-
                   <button
                     type="button"
                     onClick={() => scrollNewArrivals('next')}
@@ -826,18 +603,17 @@ export default function App() {
               </div>
             </section>
 
-            {/* ==================== 3. ALL PRODUCTS SECTION ==================== */}
+            {/* 3. ALL PRODUCTS */}
             <section id="allProducts" className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-12 sm:py-16 bg-[#FAF5ED]">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
-                <h2 className="text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[#2D1C12] shrink-0">
+                <h2 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#2D1C12] shrink-0">
                   ALL PRODUCTS
                 </h2>
-
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setActiveCategory('all')}
-                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition border ${
+                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition border ${
                       activeCategory === 'all'
                         ? 'bg-[#D19A4A] text-[#23140B] border-[#D19A4A] hover:bg-[#B57C2E] hover:border-[#B57C2E]'
                         : 'bg-[#FFFDF8] text-[#6E5849] border-[#E5D9C8] hover:bg-[#D19A4A] hover:text-[#23140B] hover:border-[#D19A4A]'
@@ -850,7 +626,7 @@ export default function App() {
                       key={cat.id}
                       type="button"
                       onClick={() => setActiveCategory(cat.id)}
-                      className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition border ${
+                      className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition border ${
                         activeCategory === cat.id
                           ? 'bg-[#D19A4A] text-[#23140B] border-[#D19A4A] hover:bg-[#B57C2E] hover:border-[#B57C2E]'
                           : 'bg-[#FFFDF8] text-[#6E5849] border-[#E5D9C8] hover:bg-[#D19A4A] hover:text-[#23140B] hover:border-[#D19A4A]'
@@ -859,12 +635,11 @@ export default function App() {
                       {cat.name}
                     </button>
                   ))}
-
                   <select
                     value={sortMode}
                     onChange={(e) => setSortMode(e.target.value)}
                     aria-label="Sort products"
-                    className="ml-1 px-3 py-1.5 rounded-full text-[11px] font-medium bg-[#FFFDF8] border border-[#E5D9C8] text-[#2D1C12] focus:outline-none focus:border-[#D19A4A]"
+                    className="ml-1 px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#FFFDF8] border border-[#E5D9C8] text-[#2D1C12] focus:outline-none focus:border-[#D19A4A]"
                   >
                     <option value="featured">Featured First</option>
                     <option value="price-asc">Price: Low to High</option>
@@ -905,7 +680,6 @@ export default function App() {
                               </svg>
                             </button>
                           </div>
-
                           <div className="flex items-start justify-between gap-2 px-0.5 min-w-0">
                             <h3
                               onClick={() => setModal({ type: 'product', productId: product.id })}
@@ -913,26 +687,25 @@ export default function App() {
                             >
                               {product.name}
                             </h3>
-                            <span className="text-xs font-bold text-[#2D1C12] tabular-nums shrink-0">
+                            <span className="text-xs font-extrabold text-[#2D1C12] tabular-nums shrink-0">
                               {formatNaira(product.price)}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#7A6555] mt-0.5 px-0.5 flex items-center gap-1.5">
+                          <div className="text-[11px] font-semibold text-[#7A6555] mt-0.5 px-0.5 flex items-center gap-1.5">
                             <span className="text-[#D19A4A]">&#9733;</span>
                             <span>4.9</span>
                             <span aria-hidden="true">&middot;</span>
-                            <span>{catName}</span>
+                            <span className="truncate">{catName}</span>
                           </div>
                         </div>
                       );
                     })}
                   </div>
-
                   <div className="mt-10 text-center">
                     <button
                       type="button"
                       onClick={() => navigateTo('furniture', activeCategory)}
-                      className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-semibold px-8 py-2.5 rounded-full transition"
+                      className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-bold px-8 py-2.5 rounded-full transition"
                     >
                       See All ({homeFilteredProducts.length})
                     </button>
@@ -940,14 +713,14 @@ export default function App() {
                 </>
               ) : (
                 <div className="bg-[#FFFDF8] border border-[#E5D9C8] rounded-2xl p-10 text-center space-y-3">
-                  <p className="text-lg font-bold text-[#2D1C12]">No matching furniture found</p>
+                  <p className="text-lg font-extrabold text-[#2D1C12]">No matching furniture found</p>
                   <button
                     type="button"
                     onClick={() => {
                       setActiveCategory('all');
                       setSearchQuery('');
                     }}
-                    className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-semibold px-6 py-2 rounded-full transition"
+                    className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-bold px-6 py-2 rounded-full transition"
                   >
                     Show All Furniture
                   </button>
@@ -955,46 +728,44 @@ export default function App() {
               )}
             </section>
 
-            {/* ==================== 4. STYLE MEETS COMFORT / OUR CRAFTSMANSHIP ==================== */}
+            {/* 4. STYLE MEETS COMFORT */}
             <section className="border-y border-[#E5D9C8] bg-[#FFFDF8]">
               <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                 <div className="lg:col-span-6 space-y-5">
-                  <h2 className="text-2xl sm:text-4xl font-bold uppercase tracking-tight leading-tight text-[#2D1C12]">
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight leading-tight text-[#2D1C12]">
                     STYLE MEETS
                     <br />
                     COMFORT
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#6E5849] leading-relaxed max-w-md">
+                  <p className="text-xs sm:text-sm font-medium text-[#6E5849] leading-relaxed max-w-md">
                     {cfg.craftsmanshipDesc} NORVIK FURNITURE AND INTERIORS crafts residential sofas, solid timber beds, fitted kitchens, and commercial interiors built in Nigeria to stand the test of time.
                   </p>
-
                   <div className="grid grid-cols-2 gap-6 pt-3 max-w-sm border-t border-[#E5D9C8]">
                     <div>
-                      <div className="text-2xl sm:text-3xl font-bold text-[#2D1C12] tabular-nums">1,200+</div>
-                      <div className="text-[11px] text-[#7A6555] mt-1 leading-snug">
+                      <div className="text-2xl sm:text-3xl font-extrabold text-[#2D1C12] tabular-nums">1,200+</div>
+                      <div className="text-[11px] font-medium text-[#7A6555] mt-1 leading-snug">
                         Unique furniture pieces crafted by our workshop team.
                       </div>
                     </div>
                     <div>
-                      <div className="text-2xl sm:text-3xl font-bold text-[#2D1C12] tabular-nums">98%</div>
-                      <div className="text-[11px] text-[#7A6555] mt-1 leading-snug">
+                      <div className="text-2xl sm:text-3xl font-extrabold text-[#2D1C12] tabular-nums">98%</div>
+                      <div className="text-[11px] font-medium text-[#7A6555] mt-1 leading-snug">
                         Customer satisfaction rate with our products and service.
                       </div>
                     </div>
                   </div>
-
                   <div className="pt-2 flex flex-wrap gap-3">
                     <button
                       type="button"
                       onClick={() => navigateTo('projects')}
-                      className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-semibold px-6 py-2.5 rounded-full transition"
+                      className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-bold px-6 py-2.5 rounded-full transition"
                     >
                       Our Projects
                     </button>
                     <button
                       type="button"
                       onClick={() => navigateTo('custom-order')}
-                      className="bg-[#FAF5ED] border border-[#E5D9C8] hover:bg-[#B57C2E] hover:text-[#1D1008] hover:border-[#B57C2E] text-[#2D1C12] text-xs font-semibold px-6 py-2.5 rounded-full transition"
+                      className="bg-[#FAF5ED] border border-[#E5D9C8] hover:bg-[#B57C2E] hover:text-[#1D1008] hover:border-[#B57C2E] text-[#2D1C12] text-xs font-bold px-6 py-2.5 rounded-full transition"
                     >
                       Custom Order
                     </button>
@@ -1023,21 +794,19 @@ export default function App() {
                           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#2D1C12]/75 via-[#2D1C12]/30 to-transparent pointer-events-none" />
                           {activeCraft?.title && (
                             <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-3">
-                              <span className="text-xs font-semibold text-[#FFFDF8] tracking-wide">
+                              <span className="text-xs font-bold text-[#FFFDF8] tracking-wide truncate">
                                 {activeCraft.title}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => navigateTo('projects')}
-                                className="text-[11px] font-semibold text-[#FFFDF8] hover:text-[#D19A4A] underline whitespace-nowrap shrink-0 transition"
+                                className="text-[11px] font-bold text-[#FFFDF8] hover:text-[#D19A4A] underline whitespace-nowrap shrink-0 transition"
                               >
                                 View Projects &rarr;
                               </button>
                             </div>
                           )}
                         </div>
-
-                        {/* Merged seamless edge-to-edge craftsmanship strip flush under the main photo */}
                         {craftList.length > 0 && (
                           <div className="grid grid-cols-4 gap-0 divide-x divide-[#E5D9C8] border-t border-[#E5D9C8]">
                             {craftList.map((item, idx) => {
@@ -1076,7 +845,7 @@ export default function App() {
               </div>
             </section>
 
-            {/* ==================== 5. CURATED COMBOS / BESPOKE BANNER ==================== */}
+            {/* 5. CURATED COMBOS */}
             <section className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-12 sm:py-14">
               <div className="bg-[#FFFDF8] border border-[#E5D9C8] rounded-2xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center shadow-xs">
                 <div className="lg:col-span-6">
@@ -1101,31 +870,30 @@ export default function App() {
                     />
                   </div>
                 </div>
-
                 <div className="lg:col-span-6 space-y-4 lg:pl-6">
-                  <div className="text-xs font-semibold uppercase tracking-widest text-[#7A6555]">
+                  <div className="text-xs font-bold uppercase tracking-widest text-[#7A6555]">
                     {cfg.hours} &middot; {cfg.phone}
                   </div>
-                  <h2 className="text-2xl sm:text-4xl font-bold uppercase tracking-tight text-[#2D1C12] leading-tight">
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2D1C12] leading-tight">
                     CURATED COMBOS
                     <br />
                     <span className="text-[#B57C2E]">FROM {formatNaira(curatedComboMinPrice)}</span>
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#6E5849] max-w-md leading-relaxed">
+                  <p className="text-xs sm:text-sm font-medium text-[#6E5849] max-w-md leading-relaxed">
                     Complete room packages, fitted kitchen cabinetry, walk-in wardrobes, and bespoke sofas built to your exact room measurements.
                   </p>
                   <div className="pt-1 flex flex-wrap gap-3">
                     <button
                       type="button"
                       onClick={() => navigateTo('custom-order')}
-                      className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-semibold px-7 py-2.5 rounded-full transition"
+                      className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] text-xs font-bold px-7 py-2.5 rounded-full transition"
                     >
                       Shop Now
                     </button>
                     <button
                       type="button"
                       onClick={() => navigateTo('furniture', 'all')}
-                      className="bg-[#FAF5ED] border border-[#E5D9C8] hover:bg-[#B57C2E] hover:text-[#1D1008] hover:border-[#B57C2E] text-[#2D1C12] text-xs font-semibold px-6 py-2.5 rounded-full transition"
+                      className="bg-[#FAF5ED] border border-[#E5D9C8] hover:bg-[#B57C2E] hover:text-[#1D1008] hover:border-[#B57C2E] text-[#2D1C12] text-xs font-bold px-6 py-2.5 rounded-full transition"
                     >
                       Explore Catalog
                     </button>
@@ -1134,16 +902,16 @@ export default function App() {
               </div>
             </section>
 
-            {/* ==================== 6. CATEGORIES BROWSE & TRUST GUARANTEES ==================== */}
+            {/* 6. CATEGORIES & GUARANTEES */}
             <section className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 pb-12 pt-4 bg-[#FAF5ED]">
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-lg sm:text-xl font-bold uppercase tracking-tight text-[#2D1C12]">
+                <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-tight text-[#2D1C12]">
                   Our Furniture Categories
                 </h2>
                 <button
                   type="button"
                   onClick={() => navigateTo('furniture', 'all')}
-                  className="text-xs font-semibold text-[#B57C2E] hover:text-[#2D1C12] hover:underline transition"
+                  className="text-xs font-bold text-[#B57C2E] hover:text-[#2D1C12] hover:underline transition"
                 >
                   Browse All &rarr;
                 </button>
@@ -1165,13 +933,12 @@ export default function App() {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                     </div>
-                    <span className="text-xs font-semibold text-[#2D1C12] group-hover:text-[#B57C2E] transition">
+                    <span className="text-xs font-bold text-[#2D1C12] group-hover:text-[#B57C2E] transition">
                       {cat.name}
                     </span>
                   </button>
                 ))}
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-8 border-t border-[#E5D9C8]">
                 {[
                   { title: 'Fast & Reliable Delivery', desc: 'White-glove delivery & installation across Nigeria.' },
@@ -1180,8 +947,8 @@ export default function App() {
                   { title: 'Custom Designs', desc: 'Tailored dimensions, fabrics & timber finishes.' },
                 ].map((item, idx) => (
                   <div key={idx} className="bg-[#FFFDF8] border border-[#E5D9C8] rounded-xl p-4 space-y-1">
-                    <div className="text-xs font-bold uppercase tracking-wide text-[#2D1C12]">{item.title}</div>
-                    <p className="text-xs text-[#6E5849]">{item.desc}</p>
+                    <div className="text-xs font-extrabold uppercase tracking-wide text-[#2D1C12]">{item.title}</div>
+                    <p className="text-xs font-medium text-[#6E5849]">{item.desc}</p>
                   </div>
                 ))}
               </div>
@@ -1208,265 +975,30 @@ export default function App() {
         )}
       </main>
 
-      {/* ==================== FOOTER (Black Background) ==================== */}
-      <footer className="bg-black border-t border-neutral-800 text-neutral-200 mt-auto overflow-x-clip">
-        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-12">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-4 space-y-3 min-w-0">
-              <div className="text-xl font-extrabold text-[#FFFDF8] tracking-tight">
-                {cfg.brandName}{' '}
-                <span className="font-semibold text-xs text-neutral-300">| {cfg.subBrand}</span>
-              </div>
-              <p className="text-xs font-semibold text-neutral-200 leading-relaxed max-w-xs">
-                NORVIK FURNITURE AND INTERIORS crafts timeless residential &amp; commercial furniture tailored for elegance, durability, and everyday comfort.
-              </p>
-              <div className="text-xs font-semibold text-neutral-200 space-y-1.5 pt-1 break-words">
-                <div>
-                  Phone:{' '}
-                  <a href={`tel:${cleanPhone}`} className="text-[#D19A4A] font-bold hover:text-[#B57C2E] hover:underline transition">
-                    {cfg.phone}
-                  </a>
-                </div>
-                <div>Hours: <span className="font-bold text-[#FFFDF8]">{cfg.hours}</span></div>
-                <div>Email: <span className="font-bold text-[#FFFDF8]">{cfg.email}</span></div>
-                <div>Address: <span className="font-bold text-[#FFFDF8]">{cfg.address}</span></div>
-              </div>
-            </div>
+      <SiteFooter
+        cfg={cfg}
+        categories={store.categories}
+        cleanPhone={cleanPhone}
+        newsletterEmail={newsletterEmail}
+        onNewsletterChange={setNewsletterEmail}
+        onNewsletterSubmit={handleNewsletterSubmit}
+        onNavigate={navigateTo}
+      />
 
-            <div className="lg:col-span-2 min-w-0">
-              <h3 className="font-extrabold text-[#FFFDF8] text-xs uppercase tracking-wider mb-3">Quick Links</h3>
-              <ul className="space-y-2 text-xs font-semibold text-neutral-200">
-                <li>
-                  <button type="button" onClick={() => navigateTo('home')} className="hover:text-[#D19A4A] transition">
-                    Home
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('furniture', 'all')}
-                    className="hover:text-[#D19A4A] transition"
-                  >
-                    Shop All
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('custom-order')}
-                    className="hover:text-[#D19A4A] transition"
-                  >
-                    Custom Order
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('projects')}
-                    className="hover:text-[#D19A4A] transition"
-                  >
-                    Our Projects
-                  </button>
-                </li>
-                <li>
-                  <button type="button" onClick={() => navigateTo('about')} className="hover:text-[#D19A4A] transition">
-                    About Us
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('contact')}
-                    className="hover:text-[#D19A4A] transition"
-                  >
-                    Contact Us
-                  </button>
-                </li>
-              </ul>
-            </div>
+      <CartDrawer
+        isOpen={cartOpen}
+        items={cartDetails.items}
+        subtotal={cartDetails.subtotal}
+        onClose={() => setCartOpen(false)}
+        onUpdateQty={updateCartQty}
+        onRemoveItem={removeFromCart}
+        onProceedCheckout={() => {
+          setCartOpen(false);
+          setModal({ type: 'checkout' });
+        }}
+        onImgFallback={handleImgFallback}
+      />
 
-            <div className="lg:col-span-2 min-w-0">
-              <h3 className="font-extrabold text-[#FFFDF8] text-xs uppercase tracking-wider mb-3">Our Products</h3>
-              <ul className="space-y-2 text-xs font-semibold text-neutral-200">
-                {store.categories.map((cat) => (
-                  <li key={cat.id}>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('furniture', cat.id)}
-                      className="hover:text-[#D19A4A] transition text-left"
-                    >
-                      {cat.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="lg:col-span-4 space-y-3 min-w-0">
-              <h3 className="font-extrabold text-[#FFFDF8] text-xs uppercase tracking-wider">Stay Connected</h3>
-              <p className="text-xs font-semibold text-neutral-300">Follow us for latest designs &amp; offers</p>
-              <form
-                onSubmit={handleNewsletterSubmit}
-                className="flex max-w-full rounded-full overflow-hidden bg-neutral-900 border border-neutral-700 p-1"
-              >
-                <input
-                  type="email"
-                  required
-                  value={newsletterEmail}
-                  onChange={(e) => setNewsletterEmail(e.target.value)}
-                  placeholder="Enter your email address"
-                  className="w-full min-w-0 px-3.5 py-1.5 text-xs font-semibold text-[#FFFDF8] placeholder:text-neutral-400 bg-transparent focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] font-bold text-xs px-4 py-1.5 rounded-full transition shrink-0"
-                >
-                  Subscribe
-                </button>
-              </form>
-
-              <div className="pt-1 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigateTo('track-order')}
-                  className="inline-flex items-center gap-2 bg-[#D19A4A] hover:bg-[#B57C2E] rounded-full px-4 py-2 text-xs font-bold text-[#23140B] transition"
-                >
-                  Track Order
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-neutral-800">
-          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-4 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-neutral-300">
-            <span>&copy; 2026 NORVIK FURNITURE AND INTERIORS. All rights reserved.</span>
-            <p className="italic font-bold text-neutral-200">{cfg.footerSlogan}</p>
-          </div>
-        </div>
-      </footer>
-
-      {/* ==================== SHOPPING CART SLIDE-OVER DRAWER ==================== */}
-      {cartOpen && (
-        <div className="fixed inset-0 z-50">
-          <div onClick={() => setCartOpen(false)} className="absolute inset-0 bg-[#2D1C12]/60 backdrop-blur-sm" />
-          <div className="absolute right-0 top-0 bottom-0 w-full max-w-md bg-[#FAF5ED] border-l border-[#E5D9C8] shadow-2xl flex flex-col text-[#2D1C12]">
-            <div className="bg-[#FFFDF8] border-b border-[#E5D9C8] text-[#2D1C12] px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <svg className="w-5 h-5 shrink-0 text-[#B57C2E]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
-                  />
-                </svg>
-                <h3 className="text-sm font-extrabold uppercase tracking-wider truncate">Your Shopping Cart</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCartOpen(false)}
-                aria-label="Close cart"
-                className="text-[#7A6555] hover:text-[#B57C2E] text-2xl leading-none transition"
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#FAF5ED]">
-              {!cartDetails.items.length ? (
-                <div className="text-center py-16 space-y-3">
-                  <p className="text-base font-bold text-[#2D1C12]">Your cart is empty</p>
-                  <p className="text-xs text-[#6E5849]">Explore our handcrafted sofas, beds, and kitchen cabinets.</p>
-                </div>
-              ) : (
-                cartDetails.items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex gap-3 bg-[#FFFDF8] p-3.5 rounded-xl border border-[#E5D9C8] shadow-xs"
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      referrerPolicy="no-referrer"
-                      onError={handleImgFallback}
-                      className="w-20 h-20 object-cover rounded-lg shrink-0 bg-[#FAF5ED]"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex justify-between items-start gap-2">
-                        <h4 className="font-bold text-xs text-[#2D1C12] truncate">{item.name}</h4>
-                        <button
-                          type="button"
-                          onClick={() => removeFromCart(item.id)}
-                          className="text-xs text-red-700 hover:text-[#B57C2E] hover:underline shrink-0 transition"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                      <p className="text-xs text-[#7A6555] mt-0.5 tabular-nums">{formatNaira(item.price)} each</p>
-                      <div className="mt-2.5 flex items-center justify-between">
-                        <div className="inline-flex items-center border border-[#E5D9C8] rounded-full overflow-hidden bg-[#FAF5ED]">
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(item.id, -1)}
-                            className="px-2.5 py-0.5 hover:bg-[#B57C2E] hover:text-[#1D1008] font-bold text-sm transition"
-                          >
-                            -
-                          </button>
-                          <span className="px-3 text-xs font-semibold tabular-nums">{item.qty}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(item.id, 1)}
-                            className="px-2.5 py-0.5 hover:bg-[#B57C2E] hover:text-[#1D1008] font-bold text-sm transition"
-                          >
-                            +
-                          </button>
-                        </div>
-                        <span className="font-bold text-sm text-[#2D1C12] tabular-nums">
-                          {formatNaira(item.lineTotal)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {cartDetails.items.length > 0 && (
-              <div className="border-t border-[#E5D9C8] bg-[#FFFDF8] p-5 space-y-3">
-                <div className="flex justify-between text-sm text-[#6E5849]">
-                  <span>Subtotal</span>
-                  <span className="font-bold text-[#2D1C12] tabular-nums">{formatNaira(cartDetails.subtotal)}</span>
-                </div>
-                <div className="flex justify-between text-xs text-[#7A6555]">
-                  <span>Estimated Delivery</span>
-                  <span className="text-[#2D1C12] font-medium">Calculated at checkout</span>
-                </div>
-                <div className="pt-2 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCartOpen(false);
-                      setModal({ type: 'checkout' });
-                    }}
-                    className="w-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] font-semibold py-3 rounded-full shadow-md transition text-xs uppercase tracking-wider"
-                  >
-                    Proceed to Checkout &rarr;
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCartOpen(false)}
-                    className="w-full text-xs text-[#6E5849] hover:bg-[#B57C2E] hover:text-[#1D1008] rounded-full py-1.5 transition"
-                  >
-                    Continue Shopping
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ==================== MODALS ==================== */}
       <StoreModals
         modal={modal}
         store={store}
@@ -1518,6 +1050,8 @@ export default function App() {
         isOpen={modal.type === 'admin'}
         isAuthenticated={Boolean(isAdminAuthenticated && adminToken)}
         supabaseReady={supabaseReady}
+        connectionInfo={connectionInfo}
+        onTestConnection={() => testAndSyncConnection(false)}
         adminToken={adminToken}
         store={store}
         onAuthenticate={async (token) => {
@@ -1558,7 +1092,6 @@ export default function App() {
         onShowToast={showToast}
       />
 
-      {/* ==================== TOAST NOTIFICATIONS ==================== */}
       <div className="fixed top-6 right-3 sm:right-6 left-3 sm:left-auto z-[60] space-y-2 pointer-events-none flex flex-col items-end">
         {toasts.map((t) => {
           const bg =

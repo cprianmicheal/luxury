@@ -265,7 +265,7 @@ export const DEFAULT_DATA: StoreData = {
     {
       id: 'p8',
       name: 'Velvet Accent Lounge Chair',
-      category: 'sofas',
+      category: 'accent-chairs',
       price: 195000,
       featured: false,
       sections: ['all-products', 'curated-combos'],

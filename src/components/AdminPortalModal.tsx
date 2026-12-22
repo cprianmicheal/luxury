@@ -16,6 +16,7 @@ import {
   Package,
   PenTool,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -51,6 +52,7 @@ import {
 } from '../data/defaultData';
 import { sanitizeExternalUrl } from '../utils/security';
 import {
+  type ApiHealthResult,
   claimAdminPasscode,
   fetchAdminStatus,
   loginAdminPasscode,
@@ -61,6 +63,8 @@ interface AdminPortalModalProps {
   isOpen: boolean;
   isAuthenticated: boolean;
   supabaseReady?: boolean;
+  connectionInfo?: ApiHealthResult | null;
+  onTestConnection?: () => Promise<ApiHealthResult>;
   adminToken?: string | null;
   store: StoreData;
   onAuthenticate: (token: string) => void;
@@ -90,6 +94,8 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   isOpen,
   isAuthenticated,
   supabaseReady = false,
+  connectionInfo = null,
+  onTestConnection,
   adminToken = null,
   store,
   onAuthenticate,
@@ -162,6 +168,8 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [importingCatalog, setImportingCatalog] = useState(false);
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [pushingCatalog, setPushingCatalog] = useState(false);
   const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
   const [dragOverSection, setDragOverSection] = useState<ProductSection | null>(null);
 
@@ -320,11 +328,43 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
             </button>
           </div>
           <form onSubmit={handleLogin} className="p-6 space-y-4">
-            <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-[11px]">
-              <span className="font-semibold text-slate-700">Database Sync</span>
-              <span className={`font-semibold ${supabaseReady ? 'text-emerald-700' : 'text-amber-700'}`}>
-                {supabaseReady ? 'Connected to Supabase (Global)' : 'Local Storage Mode'}
-              </span>
+            <div className={`rounded-lg border px-3 py-2.5 text-[11px] space-y-1.5 ${
+              supabaseReady
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-amber-50 border-amber-200 text-amber-950'
+            }`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold">Global Database Sync</span>
+                <span className={`font-bold ${supabaseReady ? 'text-emerald-700' : 'text-amber-700'}`}>
+                  {supabaseReady ? 'Connected to Supabase' : 'Disconnected'}
+                </span>
+              </div>
+              {connectionInfo?.supabaseHost && (
+                <div className="font-mono text-[10px] opacity-80 truncate">
+                  Host: {connectionInfo.supabaseHost}
+                </div>
+              )}
+              {!supabaseReady && connectionInfo?.error && (
+                <div className="text-[11px] leading-snug">{connectionInfo.error}</div>
+              )}
+              {onTestConnection && (
+                <button
+                  type="button"
+                  disabled={testingConnection}
+                  onClick={async () => {
+                    setTestingConnection(true);
+                    try {
+                      await onTestConnection();
+                    } finally {
+                      setTestingConnection(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 font-bold underline hover:opacity-80 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${testingConnection ? 'animate-spin' : ''}`} />
+                  <span>{testingConnection ? 'Checking connection...' : 'Test Connection'}</span>
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
               {hasServerPasscode
@@ -783,6 +823,94 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       onShowToast('Could not read backup JSON file.', 'error');
     } finally {
       setImportingCatalog(false);
+    }
+  };
+
+  const handlePushCurrentCatalog = async () => {
+    if (!supabaseReady || !adminToken) {
+      onShowToast('Connect to Supabase first before pushing catalog globally.', 'error');
+      return;
+    }
+    setPushingCatalog(true);
+    try {
+      let failedUploads = 0;
+      const uploadIfDataUrl = async (
+        src: string,
+        name: string,
+        folder: 'products' | 'categories' | 'projects'
+      ): Promise<string> => {
+        if (!src || !src.startsWith('data:image/')) return src;
+        try {
+          const uploaded = await uploadAdminImage({ dataUrl: src, fileName: name, folder }, adminToken);
+          return uploaded.url;
+        } catch {
+          failedUploads += 1;
+          return src;
+        }
+      };
+
+      const nextCategories: Category[] = [];
+      for (const c of store.categories) {
+        nextCategories.push({
+          ...c,
+          image: await uploadIfDataUrl(c.image, c.name || c.id, 'categories'),
+        });
+      }
+
+      const nextProducts: Product[] = [];
+      for (const p of store.products) {
+        nextProducts.push({
+          ...p,
+          image: await uploadIfDataUrl(p.image, p.name || p.id, 'products'),
+        });
+      }
+
+      const nextProjects: Project[] = [];
+      for (const pr of store.projects) {
+        nextProjects.push({
+          ...pr,
+          image: await uploadIfDataUrl(pr.image, pr.title || pr.id, 'projects'),
+        });
+      }
+
+      const nextHeroSlides = [];
+      for (const slide of store.siteConfig.heroSlides || []) {
+        nextHeroSlides.push({
+          ...slide,
+          image: await uploadIfDataUrl(slide.image, slide.title || 'hero', 'projects'),
+        });
+      }
+
+      const nextCraft = [];
+      for (const item of store.siteConfig.craftsmanshipImages || []) {
+        nextCraft.push({
+          ...item,
+          image: await uploadIfDataUrl(item.image, item.title || 'craft', 'projects'),
+        });
+      }
+
+      onUpdateStore({
+        ...store,
+        siteConfig: {
+          ...store.siteConfig,
+          heroSlides: nextHeroSlides,
+          craftsmanshipImages: nextCraft,
+        },
+        categories: nextCategories,
+        products: nextProducts,
+        projects: nextProjects,
+      });
+
+      if (failedUploads > 0) {
+        onShowToast(
+          `Catalog pushed, but ${failedUploads} image(s) failed to upload to Supabase Storage.`,
+          'error'
+        );
+      } else {
+        onShowToast(`Synced ${nextProducts.length} products & images to Supabase globally!`);
+      }
+    } finally {
+      setPushingCatalog(false);
     }
   };
 
@@ -2945,16 +3073,69 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                   </div>
                 </form>
 
-                <div className="bg-white p-6 border border-slate-200 rounded-xl space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900">
-                        Sync &amp; Move Catalog Images Between Preview and Live Site
-                      </h3>
-                      <p className="text-slate-500 mt-0.5">
-                        Export your products, categories, and uploaded images as a backup file here, then import it inside your live Vercel site&apos;s <span className="font-mono">/#manager</span> panel to push them straight into Supabase Storage. Existing orders &amp; accounts are preserved.
-                      </p>
+                <div className="bg-white p-6 border border-slate-200 rounded-xl space-y-4 text-xs">
+                  <div className={`rounded-xl border p-4 space-y-2 ${
+                    supabaseReady
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                      : 'bg-amber-50 border-amber-200 text-amber-950'
+                  }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold">
+                        {supabaseReady
+                          ? 'Connected Globally to Supabase'
+                          : 'Not Connected to Supabase Yet'}
+                      </span>
+                      {connectionInfo?.supabaseHost && (
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white/80 border border-black/10">
+                          {connectionInfo.supabaseHost}
+                        </span>
+                      )}
                     </div>
+                    <p className="leading-relaxed">
+                      {supabaseReady
+                        ? 'Uploads, product edits, orders, and customer accounts sync directly to your global Supabase database and Storage bucket.'
+                        : connectionInfo?.error || 'Changes made while disconnected stay only in this browser until Supabase is connected.'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      {onTestConnection && (
+                        <button
+                          type="button"
+                          disabled={testingConnection}
+                          onClick={async () => {
+                            setTestingConnection(true);
+                            try {
+                              await onTestConnection();
+                            } finally {
+                              setTestingConnection(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-gold-500 hover:text-onyx-900 disabled:opacity-60 text-white font-semibold transition"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${testingConnection ? 'animate-spin' : ''}`} />
+                          <span>{testingConnection ? 'Testing...' : 'Test & Reconnect Now'}</span>
+                        </button>
+                      )}
+                      {supabaseReady && (
+                        <button
+                          type="button"
+                          disabled={pushingCatalog}
+                          onClick={handlePushCurrentCatalog}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-semibold transition"
+                        >
+                          <UploadCloud className="w-3.5 h-3.5" />
+                          <span>{pushingCatalog ? 'Pushing Catalog...' : 'Push Current Catalog to Supabase'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Move Catalog Images Between Preview and Live Site
+                    </h3>
+                    <p className="text-slate-500 mt-0.5">
+                      If you uploaded images before connecting Supabase, export your backup file here and import it on your live site&apos;s <span className="font-mono">/#manager</span> panel. Existing orders &amp; accounts are preserved.
+                    </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <button
