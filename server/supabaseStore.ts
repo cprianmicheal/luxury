@@ -27,11 +27,23 @@ import type {
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 let localClaimedAdminHash: string | null = null;
 
+function cleanEnv(value?: string): string {
+  const trimmed = (value || '').trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function getSessionSecret(): string {
-  const explicit = process.env.SESSION_SECRET?.trim();
+  const explicit = cleanEnv(process.env.SESSION_SECRET);
   if (explicit) return explicit;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
-  const adminPass = process.env.ADMIN_PASSWORD?.trim() || '';
+  const serviceKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const adminPass = cleanEnv(process.env.ADMIN_PASSWORD);
   if (serviceKey || adminPass) {
     return crypto
       .createHmac('sha256', `${serviceKey}:${adminPass}`)
@@ -43,9 +55,28 @@ function getSessionSecret(): string {
 
 let cachedSupabaseClient: { key: string; client: SupabaseClient } | null = null;
 
+function getSupabaseHost(): string | null {
+  const url = cleanEnv(process.env.SUPABASE_URL);
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.hostname;
+  } catch {
+    return null;
+  }
+}
+
 function formatSupabaseError(err: { message?: string; details?: string; code?: string } | null | undefined): string {
   if (!err) return 'Unknown Supabase database error.';
   const msg = String(err.message || err.details || 'Database request failed');
+  const code = String(err.code || '');
+  if (/invalid api key|jwt|401|403/i.test(msg)) {
+    return 'Supabase rejected your SUPABASE_SERVICE_ROLE_KEY. Copy the exact service_role key from Supabase -> Settings -> API.';
+  }
+  if (code === '42P01' || /relation .* does not exist|could not find the table/i.test(msg)) {
+    return 'Your Supabase database tables are missing. Run supabase_schema.sql in Supabase -> SQL Editor first.';
+  }
   if (/fetch failed|cancelled|aborted|enotfound|econnreset|etimedout/i.test(msg)) {
     return 'Unable to reach Supabase right now. Check your SUPABASE_URL, network connection, or whether your Supabase project is paused.';
   }
@@ -53,8 +84,8 @@ function formatSupabaseError(err: { message?: string; details?: string; code?: s
 }
 
 export function getSupabaseClient(): SupabaseClient | null {
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url = cleanEnv(process.env.SUPABASE_URL);
+  const key = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (!url || !key) return null;
   let baseUrl: string;
   try {
@@ -481,6 +512,7 @@ export async function handleApiRequest(
     // 1. HEALTH CHECK
     if (method === 'GET' && path === '/api/health') {
       const wantCheck = queryParams?.get('check') === '1';
+      const supabaseHost = getSupabaseHost();
       if (!wantCheck || !sb) {
         return {
           status: 200,
@@ -488,6 +520,7 @@ export async function handleApiRequest(
             ok: true,
             configured: Boolean(sb),
             storageMode: sb ? 'supabase' : 'local',
+            ...(wantCheck ? { supabaseHost, connected: false, error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing.' } : {}),
           },
         };
       }
@@ -503,6 +536,7 @@ export async function handleApiRequest(
             ok: false,
             configured: true,
             storageMode: 'supabase',
+            supabaseHost,
             connected: false,
             error: formatSupabaseError(pingErr),
           },
@@ -514,6 +548,7 @@ export async function handleApiRequest(
           ok: true,
           configured: true,
           storageMode: 'supabase',
+          supabaseHost,
           connected: true,
           categoryCount: catPing.count ?? 0,
           productCount: prodPing.count ?? 0,
@@ -523,7 +558,7 @@ export async function handleApiRequest(
 
     // 2. ADMIN STATUS / CLAIM / LOGIN (Works both in local fallback & Supabase)
     if (method === 'GET' && path === '/api/admin/status') {
-      const envPass = process.env.ADMIN_PASSWORD?.trim();
+      const envPass = cleanEnv(process.env.ADMIN_PASSWORD);
       const claimed = await getClaimedAdminHash(sb);
       return {
         status: 200,
@@ -536,7 +571,7 @@ export async function handleApiRequest(
     }
 
     if (method === 'POST' && path === '/api/admin/claim') {
-      const envPass = process.env.ADMIN_PASSWORD?.trim();
+      const envPass = cleanEnv(process.env.ADMIN_PASSWORD);
       if (envPass) {
         return {
           status: 403,
@@ -565,7 +600,7 @@ export async function handleApiRequest(
 
     if (method === 'POST' && path === '/api/admin/login') {
       const candidate = String(body?.password || '');
-      const envPass = process.env.ADMIN_PASSWORD?.trim();
+      const envPass = cleanEnv(process.env.ADMIN_PASSWORD);
       if (envPass) {
         if (!timingSafeMatch(candidate, envPass)) {
           return { status: 401, data: { error: 'Incorrect administrator password.' } };

@@ -695,6 +695,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
         return;
       }
 
+      let failedUploads = 0;
       const uploadIfDataUrl = async (
         src: string,
         name: string,
@@ -705,6 +706,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
           const uploaded = await uploadAdminImage({ dataUrl: src, fileName: name, folder }, adminToken);
           return uploaded.url;
         } catch {
+          failedUploads += 1;
           return src;
         }
       };
@@ -733,21 +735,50 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
         });
       }
 
+      let nextSiteConfig = parsed.siteConfig
+        ? { ...store.siteConfig, ...parsed.siteConfig }
+        : store.siteConfig;
+      if (parsed.siteConfig?.heroSlides) {
+        const uploadedHeroSlides = [];
+        for (const slide of parsed.siteConfig.heroSlides) {
+          uploadedHeroSlides.push({
+            ...slide,
+            image: await uploadIfDataUrl(slide.image, slide.title || 'hero', 'projects'),
+          });
+        }
+        nextSiteConfig = { ...nextSiteConfig, heroSlides: uploadedHeroSlides };
+      }
+      if (parsed.siteConfig?.craftsmanshipImages) {
+        const uploadedCraft = [];
+        for (const item of parsed.siteConfig.craftsmanshipImages) {
+          uploadedCraft.push({
+            ...item,
+            image: await uploadIfDataUrl(item.image, item.title || 'craft', 'projects'),
+          });
+        }
+        nextSiteConfig = { ...nextSiteConfig, craftsmanshipImages: uploadedCraft };
+      }
+
       const nextStore: StoreData = {
         ...store,
-        siteConfig: parsed.siteConfig
-          ? { ...store.siteConfig, ...parsed.siteConfig }
-          : store.siteConfig,
+        siteConfig: nextSiteConfig,
         categories: nextCategories,
         products: nextProducts,
         projects: nextProjects,
       };
       onUpdateStore(nextStore);
-      onShowToast(
-        supabaseReady
-          ? `Imported ${nextProducts.length} products & synced to Supabase globally!`
-          : `Imported ${nextProducts.length} products locally.`
-      );
+      if (failedUploads > 0) {
+        onShowToast(
+          `Imported ${nextProducts.length} products, but ${failedUploads} image upload(s) could not reach Supabase Storage.`,
+          'error'
+        );
+      } else {
+        onShowToast(
+          supabaseReady
+            ? `Imported ${nextProducts.length} products & synced all images to Supabase!`
+            : `Imported ${nextProducts.length} products locally.`
+        );
+      }
     } catch {
       onShowToast('Could not read backup JSON file.', 'error');
     } finally {
