@@ -1,4 +1,4 @@
-import { CartItem, Category, StoreData } from '../types';
+import type { CartItem, Category, StoreData } from '../types.ts';
 
 export const STORAGE_KEY = 'norvik_furniture_store_v1';
 export const CART_STORAGE_KEY = 'norvik_cart_v1';
@@ -48,7 +48,7 @@ export const DEFAULT_DATA: StoreData = {
     hours: 'Mon – Sat: 8am – 7pm',
     slogan: 'Crafting Comfort. Inspiring Living.',
     footerSlogan: 'Your Dream Home. Our Craftsmanship.',
-    address: 'Plot 14, Lekki-Epe Expressway, Victoria Island / Lekki Phase 1, Lagos, Nigeria',
+    address: 'Egbu Road, Owerri',
     email: 'hello@norvikinteriors.com',
     recoveryPin: DEFAULT_RECOVERY_PIN,
     bankAccounts: [
@@ -352,6 +352,11 @@ export function loadStore(): StoreData {
       siteConfig: {
         ...defaults.siteConfig,
         ...parsedCfg,
+        address:
+          !parsedCfg.address ||
+          String(parsedCfg.address).startsWith('Plot 14, Lekki-Epe Expressway')
+            ? defaults.siteConfig.address
+            : parsedCfg.address,
         recoveryPin: parsedCfg.recoveryPin || DEFAULT_RECOVERY_PIN,
         bankAccounts: Array.isArray(parsedCfg.bankAccounts)
           ? parsedCfg.bankAccounts

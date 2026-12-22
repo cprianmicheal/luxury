@@ -14,6 +14,7 @@ interface VercelResponse extends ServerResponse {
 function sendJson(res: VercelResponse, status: number, data: unknown): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   res.end(JSON.stringify(data));
 }
 
@@ -40,14 +41,24 @@ async function readJsonBody(req: VercelRequest): Promise<Record<string, unknown>
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const url = new URL(req.url || '/api', 'http://localhost');
+  let url: URL;
+  try {
+    url = new URL(req.url || '/api', 'http://localhost');
+  } catch {
+    sendJson(res, 400, { error: 'Invalid request URL.' });
+    return;
+  }
   const queryParams = new URLSearchParams(url.searchParams);
 
   let apiPath = url.pathname;
-  const rewrittenPath = queryParams.get('__path');
+  const rawQueryPath = req.query?.__path;
+  const rewrittenPath =
+    queryParams.get('__path') ||
+    (Array.isArray(rawQueryPath) ? rawQueryPath.join('/') : rawQueryPath || '');
+
   if (rewrittenPath) {
     queryParams.delete('__path');
-    apiPath = `/api/${rewrittenPath.replace(/^\/+/, '')}`;
+    apiPath = `/api/${String(rewrittenPath).replace(/^\/+/, '')}`;
   } else if (apiPath.startsWith('/api/index')) {
     apiPath = '/api';
   }

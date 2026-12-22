@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS public.site_config (
   hours TEXT NOT NULL DEFAULT 'Mon – Sat: 8am – 7pm',
   slogan TEXT NOT NULL DEFAULT 'Crafting Comfort. Inspiring Living.',
   footer_slogan TEXT NOT NULL DEFAULT 'Your Dream Home. Our Craftsmanship.',
-  address TEXT NOT NULL DEFAULT 'Plot 14, Lekki-Epe Expressway, Victoria Island / Lekki Phase 1, Lagos, Nigeria',
+  address TEXT NOT NULL DEFAULT 'Egbu Road, Owerri',
   email TEXT NOT NULL DEFAULT 'hello@norvikinteriors.com',
   recovery_pin TEXT NOT NULL DEFAULT 'Noo1001',
   hero_slides JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -229,7 +229,7 @@ VALUES (
   'Mon – Sat: 8am – 7pm',
   'Crafting Comfort. Inspiring Living.',
   'Your Dream Home. Our Craftsmanship.',
-  'Plot 14, Lekki-Epe Expressway, Victoria Island / Lekki Phase 1, Lagos, Nigeria',
+  'Egbu Road, Owerri',
   'hello@norvikinteriors.com',
   'Noo1001',
   '[
@@ -247,6 +247,12 @@ VALUES (
   ]'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- Migrate legacy default Lagos address to Egbu Road, Owerri if not customized
+UPDATE public.site_config
+SET address = 'Egbu Road, Owerri'
+WHERE id = 'default'
+  AND address LIKE 'Plot 14, Lekki-Epe Expressway%';
 
 -- Bank Account
 INSERT INTO public.bank_accounts (id, bank_name, account_name, account_number, instructions, active)

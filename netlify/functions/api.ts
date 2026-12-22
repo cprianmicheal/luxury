@@ -32,6 +32,9 @@ export default async function handler(req: Request): Promise<Response> {
 
   return new Response(JSON.stringify(result.data), {
     status: result.status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+    },
   });
 }

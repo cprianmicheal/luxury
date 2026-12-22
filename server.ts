@@ -27,6 +27,7 @@ async function startServer() {
       queryParams
     );
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     res.status(result.status).json(result.data);
   });
 

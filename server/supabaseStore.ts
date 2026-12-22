@@ -480,12 +480,43 @@ export async function handleApiRequest(
   try {
     // 1. HEALTH CHECK
     if (method === 'GET' && path === '/api/health') {
+      const wantCheck = queryParams?.get('check') === '1';
+      if (!wantCheck || !sb) {
+        return {
+          status: 200,
+          data: {
+            ok: true,
+            configured: Boolean(sb),
+            storageMode: sb ? 'supabase' : 'local',
+          },
+        };
+      }
+      const [catPing, prodPing] = await Promise.all([
+        sb.from('categories').select('id', { count: 'exact', head: true }),
+        sb.from('products').select('id', { count: 'exact', head: true }),
+      ]);
+      const pingErr = catPing.error || prodPing.error;
+      if (pingErr) {
+        return {
+          status: 503,
+          data: {
+            ok: false,
+            configured: true,
+            storageMode: 'supabase',
+            connected: false,
+            error: formatSupabaseError(pingErr),
+          },
+        };
+      }
       return {
         status: 200,
         data: {
           ok: true,
-          configured: Boolean(sb),
-          storageMode: sb ? 'supabase' : 'local',
+          configured: true,
+          storageMode: 'supabase',
+          connected: true,
+          categoryCount: catPing.count ?? 0,
+          productCount: prodPing.count ?? 0,
         },
       };
     }
@@ -1471,7 +1502,7 @@ export async function handleApiRequest(
 
         // Sync orders & itemized states
         for (const ord of nextStore.orders || []) {
-          await sb.from('orders').upsert({
+          const { error: ordErr } = await sb.from('orders').upsert({
             id: ord.id,
             account_id: ord.accountId || null,
             customer_name: ord.customerName,
@@ -1489,9 +1520,15 @@ export async function handleApiRequest(
             status: ord.status,
             created_at: ord.createdAt,
           });
-          await sb.from('order_items').delete().eq('order_id', ord.id);
+          if (ordErr) {
+            return { status: 503, data: { error: formatSupabaseError(ordErr) } };
+          }
+          const { error: delItemErr } = await sb.from('order_items').delete().eq('order_id', ord.id);
+          if (delItemErr) {
+            return { status: 503, data: { error: formatSupabaseError(delItemErr) } };
+          }
           if (ord.items.length) {
-            await sb.from('order_items').insert(
+            const { error: insItemErr } = await sb.from('order_items').insert(
               ord.items.map((it) => ({
                 order_id: ord.id,
                 product_id: it.productId || null,
@@ -1503,31 +1540,40 @@ export async function handleApiRequest(
                 item_state: it.itemState || 'Payment Submitted',
               }))
             );
+            if (insItemErr) {
+              return { status: 503, data: { error: formatSupabaseError(insItemErr) } };
+            }
           }
         }
 
         // Sync custom request statuses
         for (const req of nextStore.customRequests || []) {
-          await sb
+          const { error: reqErr } = await sb
             .from('custom_requests')
             .update({ status: req.status })
             .eq('id', req.id);
+          if (reqErr) {
+            return { status: 503, data: { error: formatSupabaseError(reqErr) } };
+          }
         }
 
         // Sync account unlocks (without overwriting hashes)
         for (const acc of nextStore.accounts || []) {
-          await sb
+          const { error: accErr } = await sb
             .from('customer_accounts')
             .update({
               failed_attempts: acc.failedAttempts || 0,
               locked_until: acc.lockedUntil || null,
             })
             .eq('id', acc.id);
+          if (accErr) {
+            return { status: 503, data: { error: formatSupabaseError(accErr) } };
+          }
         }
 
         // Sync new recovery messages created by admin
         for (const msg of nextStore.recoveryMessages || []) {
-          await sb.from('recovery_messages').upsert({
+          const { error: recErr } = await sb.from('recovery_messages').upsert({
             id: msg.id,
             account_id: msg.accountId,
             email: msg.email,
@@ -1537,6 +1583,9 @@ export async function handleApiRequest(
             used: msg.used,
             created_at: msg.createdAt,
           });
+          if (recErr) {
+            return { status: 503, data: { error: formatSupabaseError(recErr) } };
+          }
         }
 
         return { status: 200, data: { ok: true } };

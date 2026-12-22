@@ -406,10 +406,10 @@ export default function App() {
     : 195000;
 
   return (
-    <div className="min-h-screen bg-[#FAF5ED] text-[#2D1C12] flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF5ED] text-[#2D1C12] flex flex-col">
       {/* ==================== TOP HEADER / NAVBAR (Ivory + Light Beige Border) ==================== */}
       <header className="sticky top-0 z-40 bg-[#FFFDF8]/95 backdrop-blur-md border-b border-[#E5D9C8] shadow-xs">
-        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 h-16 flex items-center justify-between gap-6">
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-8 lg:px-12 h-16 flex items-center justify-between gap-2 sm:gap-6 min-w-0">
           {/* Left: Clean Brand Wordmark */}
           <button
             type="button"
@@ -418,28 +418,28 @@ export default function App() {
               setSearchQuery('');
               navigateTo('home');
             }}
-            className="font-bold text-lg tracking-tight text-[#2D1C12] hover:text-[#B57C2E] whitespace-nowrap shrink-0 transition"
+            className="font-extrabold text-lg sm:text-xl tracking-tight text-[#2D1C12] hover:text-[#B57C2E] whitespace-nowrap shrink-0 transition"
           >
             {cfg.brandName.charAt(0) + cfg.brandName.slice(1).toLowerCase()}
           </button>
 
           {/* Center: Clean Minimal Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6 lg:gap-7 text-xs font-medium text-[#6E5849]">
+          <nav className="hidden md:flex items-center gap-5 lg:gap-7 text-xs font-bold text-[#2D1C12]/85 min-w-0">
             {/* Shop + Categories Dropdown */}
             <div ref={shopDropdownRef} className="relative">
               <button
                 type="button"
                 onClick={() => setShopDropdownOpen((v) => !v)}
                 className={`flex items-center gap-1 whitespace-nowrap shrink-0 transition ${
-                  activePage === 'furniture' ? 'text-[#2D1C12] font-semibold' : 'hover:text-[#B57C2E]'
+                  activePage === 'furniture' ? 'text-[#2D1C12] font-extrabold' : 'hover:text-[#B57C2E]'
                 }`}
               >
                 <span>Shop</span>
                 <svg
-                  className={`w-3 h-3 transition-transform ${shopDropdownOpen ? 'rotate-180' : ''}`}
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${shopDropdownOpen ? 'rotate-180' : ''}`}
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="2.6"
                   viewBox="0 0 24 24"
                 >
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -447,11 +447,11 @@ export default function App() {
               </button>
 
               {shopDropdownOpen && (
-                <div className="modal-fade absolute left-0 top-full mt-3 w-56 bg-[#FFFDF8] rounded-xl shadow-[0_18px_45px_rgba(45,28,18,0.14)] border border-[#E5D9C8] py-2 z-50">
+                <div className="modal-fade absolute left-0 top-full mt-3 w-56 max-w-[calc(100vw-2rem)] bg-[#FFFDF8] rounded-xl shadow-[0_18px_45px_rgba(45,28,18,0.14)] border border-[#E5D9C8] py-2 z-50">
                   <button
                     type="button"
                     onClick={() => navigateTo('furniture', 'all')}
-                    className="w-full text-left px-4 py-2 text-xs font-semibold text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] border-b border-[#E5D9C8] transition"
+                    className="w-full text-left px-4 py-2 text-xs font-bold text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] border-b border-[#E5D9C8] transition"
                   >
                     All Products ({store.products.length})
                   </button>
@@ -460,7 +460,7 @@ export default function App() {
                       key={cat.id}
                       type="button"
                       onClick={() => navigateTo('furniture', cat.id)}
-                      className="w-full text-left px-4 py-2 text-xs text-[#6E5849] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
+                      className="w-full text-left px-4 py-2 text-xs font-semibold text-[#2D1C12]/80 hover:bg-[#D19A4A] hover:text-[#23140B] transition"
                     >
                       {cat.name}
                     </button>
@@ -519,11 +519,11 @@ export default function App() {
           </nav>
 
           {/* Right: Search, Cart, User Account Icons + Responsive Menu Toggle */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
             {searchOpen && (
               <form
                 onSubmit={handleSearchSubmit}
-                className="hidden sm:flex items-center bg-[#FAF5ED] border border-[#E5D9C8] rounded-full px-3.5 py-1.5 w-44 md:w-52"
+                className="hidden sm:flex items-center bg-[#FAF5ED] border border-[#E5D9C8] rounded-full px-3.5 py-1.5 w-40 md:w-52 max-w-full"
               >
                 <input
                   type="text"
@@ -531,7 +531,7 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search furniture..."
-                  className="w-full text-xs text-[#2D1C12] placeholder:text-[#7A6555] bg-transparent focus:outline-none"
+                  className="w-full min-w-0 text-xs font-semibold text-[#2D1C12] placeholder:text-[#7A6555] bg-transparent focus:outline-none"
                 />
               </form>
             )}
@@ -541,9 +541,9 @@ export default function App() {
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="Search furniture"
-              className="p-2 rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
+              className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+              <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
               </svg>
             </button>
@@ -553,9 +553,9 @@ export default function App() {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label="Open Cart"
-              className="relative p-2 rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
+              className="relative w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+              <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -563,7 +563,7 @@ export default function App() {
                 />
               </svg>
               {cartDetails.totalQty > 0 && (
-                <span className="absolute top-0.5 right-0.5 bg-[#D19A4A] text-[#23140B] text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center tabular-nums">
+                <span className="absolute top-0 right-0 bg-[#D19A4A] text-[#23140B] text-[9px] font-extrabold w-4 h-4 rounded-full flex items-center justify-center tabular-nums">
                   {cartDetails.totalQty}
                 </span>
               )}
@@ -575,15 +575,15 @@ export default function App() {
               onClick={() => setModal({ type: 'auth', initialTab: 'signin' })}
               aria-label={currentUser ? `Account: ${currentUser.name}` : 'Sign In or Create Account'}
               title={currentUser ? `Signed in as ${currentUser.name}` : 'Sign In / Create Account'}
-              className="relative p-2 rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition flex items-center gap-1.5"
+              className="relative h-9 min-w-[36px] px-2 shrink-0 rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition flex items-center justify-center gap-1.5"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+              <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
                 <circle cx="12" cy="7" r="4" />
               </svg>
               {currentUser && (
                 <>
-                  <span className="hidden lg:inline text-[11px] font-semibold max-w-[80px] truncate">
+                  <span className="hidden lg:inline text-[11px] font-bold max-w-[80px] truncate">
                     {currentUser.name.split(' ')[0]}
                   </span>
                   <span className="lg:hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#B57C2E]" />
@@ -592,20 +592,20 @@ export default function App() {
             </button>
 
             {/* Mobile / Full Menu Dropdown Toggle */}
-            <div ref={mobileMenuRef} className="relative md:hidden">
+            <div ref={mobileMenuRef} className="relative md:hidden shrink-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 aria-label="Toggle Menu"
-                className="p-2 rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
+                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#2D1C12] hover:bg-[#D19A4A] hover:text-[#23140B] transition"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="2.6" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
               </button>
 
               {mobileMenuOpen && (
-                <div className="modal-fade absolute right-0 top-full mt-3 w-72 bg-[#FFFDF8] rounded-2xl shadow-[0_22px_55px_rgba(45,28,18,0.16)] border border-[#E5D9C8] p-4 z-50 space-y-3">
+                <div className="modal-fade absolute right-0 top-full mt-3 w-72 max-w-[calc(100vw-1.5rem)] bg-[#FFFDF8] rounded-2xl shadow-[0_22px_55px_rgba(45,28,18,0.16)] border border-[#E5D9C8] p-4 z-50 space-y-3">
                   <form
                     onSubmit={handleSearchSubmit}
                     className="flex items-center bg-[#FAF5ED] border border-[#E5D9C8] rounded-full px-3 py-1.5"
@@ -767,18 +767,18 @@ export default function App() {
                             type="button"
                             onClick={() => addToCart(product.id)}
                             aria-label={`Add ${product.name} to cart`}
-                            className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] flex items-center justify-center shadow-md transition active:scale-95"
+                            className="absolute bottom-3 right-3 w-8 h-8 shrink-0 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] flex items-center justify-center shadow-md transition active:scale-95"
                           >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
                             </svg>
                           </button>
                         </div>
 
-                        <div className="flex items-start justify-between gap-2 px-0.5">
+                        <div className="flex items-start justify-between gap-2 px-0.5 min-w-0">
                           <h3
                             onClick={() => setModal({ type: 'product', productId: product.id })}
-                            className="text-xs font-bold uppercase tracking-wide text-[#2D1C12] cursor-pointer hover:text-[#B57C2E] truncate transition"
+                            className="text-xs font-extrabold uppercase tracking-wide text-[#2D1C12] cursor-pointer hover:text-[#B57C2E] truncate transition min-w-0"
                           >
                             {product.name}
                           </h3>
@@ -804,9 +804,9 @@ export default function App() {
                     onClick={() => scrollNewArrivals('prev')}
                     aria-label="Scroll back through new arrivals"
                     title="Previous"
-                    className="w-10 h-10 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] shadow-lg flex items-center justify-center transition active:scale-95"
+                    className="w-10 h-10 shrink-0 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] shadow-lg flex items-center justify-center transition active:scale-95"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
                     </svg>
                   </button>
@@ -816,9 +816,9 @@ export default function App() {
                     onClick={() => scrollNewArrivals('next')}
                     aria-label="Scroll forward through new arrivals"
                     title="Next"
-                    className="w-10 h-10 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] shadow-lg flex items-center justify-center transition active:scale-95"
+                    className="w-10 h-10 shrink-0 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] shadow-lg flex items-center justify-center transition active:scale-95"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                     </svg>
                   </button>
@@ -898,18 +898,18 @@ export default function App() {
                               type="button"
                               onClick={() => addToCart(product.id)}
                               aria-label={`Add ${product.name} to cart`}
-                              className="absolute bottom-3 right-3 w-8 h-8 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] flex items-center justify-center shadow-md transition active:scale-95"
+                              className="absolute bottom-3 right-3 w-8 h-8 shrink-0 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] flex items-center justify-center shadow-md transition active:scale-95"
                             >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
+                              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
                               </svg>
                             </button>
                           </div>
 
-                          <div className="flex items-start justify-between gap-2 px-0.5">
+                          <div className="flex items-start justify-between gap-2 px-0.5 min-w-0">
                             <h3
                               onClick={() => setModal({ type: 'product', productId: product.id })}
-                              className="text-xs font-bold uppercase tracking-wide text-[#2D1C12] cursor-pointer hover:text-[#B57C2E] truncate transition"
+                              className="text-xs font-extrabold uppercase tracking-wide text-[#2D1C12] cursor-pointer hover:text-[#B57C2E] truncate transition min-w-0"
                             >
                               {product.name}
                             </h3>
@@ -1209,33 +1209,33 @@ export default function App() {
       </main>
 
       {/* ==================== FOOTER (Black Background) ==================== */}
-      <footer className="bg-black border-t border-neutral-800 text-neutral-300 mt-auto">
+      <footer className="bg-black border-t border-neutral-800 text-neutral-200 mt-auto overflow-x-clip">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-12">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-4 space-y-3">
-              <div className="text-lg font-bold text-[#FFFDF8] tracking-tight">
+            <div className="lg:col-span-4 space-y-3 min-w-0">
+              <div className="text-xl font-extrabold text-[#FFFDF8] tracking-tight">
                 {cfg.brandName}{' '}
-                <span className="font-normal text-xs text-neutral-400">| {cfg.subBrand}</span>
+                <span className="font-semibold text-xs text-neutral-300">| {cfg.subBrand}</span>
               </div>
-              <p className="text-xs text-neutral-300 leading-relaxed max-w-xs">
+              <p className="text-xs font-semibold text-neutral-200 leading-relaxed max-w-xs">
                 NORVIK FURNITURE AND INTERIORS crafts timeless residential &amp; commercial furniture tailored for elegance, durability, and everyday comfort.
               </p>
-              <div className="text-xs text-neutral-400 space-y-1 pt-1">
+              <div className="text-xs font-semibold text-neutral-200 space-y-1.5 pt-1 break-words">
                 <div>
                   Phone:{' '}
-                  <a href={`tel:${cleanPhone}`} className="text-[#D19A4A] font-medium hover:text-[#B57C2E] hover:underline transition">
+                  <a href={`tel:${cleanPhone}`} className="text-[#D19A4A] font-bold hover:text-[#B57C2E] hover:underline transition">
                     {cfg.phone}
                   </a>
                 </div>
-                <div>Hours: {cfg.hours}</div>
-                <div>Email: {cfg.email}</div>
-                <div>{cfg.address}</div>
+                <div>Hours: <span className="font-bold text-[#FFFDF8]">{cfg.hours}</span></div>
+                <div>Email: <span className="font-bold text-[#FFFDF8]">{cfg.email}</span></div>
+                <div>Address: <span className="font-bold text-[#FFFDF8]">{cfg.address}</span></div>
               </div>
             </div>
 
-            <div className="lg:col-span-2">
-              <h3 className="font-semibold text-[#FFFDF8] text-xs uppercase tracking-wider mb-3">Quick Links</h3>
-              <ul className="space-y-2 text-xs text-neutral-300">
+            <div className="lg:col-span-2 min-w-0">
+              <h3 className="font-extrabold text-[#FFFDF8] text-xs uppercase tracking-wider mb-3">Quick Links</h3>
+              <ul className="space-y-2 text-xs font-semibold text-neutral-200">
                 <li>
                   <button type="button" onClick={() => navigateTo('home')} className="hover:text-[#D19A4A] transition">
                     Home
@@ -1285,9 +1285,9 @@ export default function App() {
               </ul>
             </div>
 
-            <div className="lg:col-span-2">
-              <h3 className="font-semibold text-[#FFFDF8] text-xs uppercase tracking-wider mb-3">Our Products</h3>
-              <ul className="space-y-2 text-xs text-neutral-300">
+            <div className="lg:col-span-2 min-w-0">
+              <h3 className="font-extrabold text-[#FFFDF8] text-xs uppercase tracking-wider mb-3">Our Products</h3>
+              <ul className="space-y-2 text-xs font-semibold text-neutral-200">
                 {store.categories.map((cat) => (
                   <li key={cat.id}>
                     <button
@@ -1302,12 +1302,12 @@ export default function App() {
               </ul>
             </div>
 
-            <div className="lg:col-span-4 space-y-3">
-              <h3 className="font-semibold text-[#FFFDF8] text-xs uppercase tracking-wider">Stay Connected</h3>
-              <p className="text-xs text-neutral-400">Follow us for latest designs &amp; offers</p>
+            <div className="lg:col-span-4 space-y-3 min-w-0">
+              <h3 className="font-extrabold text-[#FFFDF8] text-xs uppercase tracking-wider">Stay Connected</h3>
+              <p className="text-xs font-semibold text-neutral-300">Follow us for latest designs &amp; offers</p>
               <form
                 onSubmit={handleNewsletterSubmit}
-                className="flex rounded-full overflow-hidden bg-neutral-900 border border-neutral-800 p-1"
+                className="flex max-w-full rounded-full overflow-hidden bg-neutral-900 border border-neutral-700 p-1"
               >
                 <input
                   type="email"
@@ -1315,11 +1315,11 @@ export default function App() {
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Enter your email address"
-                  className="w-full px-3.5 py-1.5 text-xs text-[#FFFDF8] placeholder:text-neutral-500 bg-transparent focus:outline-none"
+                  className="w-full min-w-0 px-3.5 py-1.5 text-xs font-semibold text-[#FFFDF8] placeholder:text-neutral-400 bg-transparent focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] font-semibold text-xs px-4 py-1.5 rounded-full transition shrink-0"
+                  className="bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] font-bold text-xs px-4 py-1.5 rounded-full transition shrink-0"
                 >
                   Subscribe
                 </button>
@@ -1329,7 +1329,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo('track-order')}
-                  className="inline-flex items-center gap-2 bg-[#D19A4A] hover:bg-[#B57C2E] rounded-full px-4 py-2 text-xs font-semibold text-[#23140B] transition"
+                  className="inline-flex items-center gap-2 bg-[#D19A4A] hover:bg-[#B57C2E] rounded-full px-4 py-2 text-xs font-bold text-[#23140B] transition"
                 >
                   Track Order
                 </button>
@@ -1339,9 +1339,9 @@ export default function App() {
         </div>
 
         <div className="border-t border-neutral-800">
-          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-400">
+          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12 py-4 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-neutral-300">
             <span>&copy; 2026 NORVIK FURNITURE AND INTERIORS. All rights reserved.</span>
-            <p className="italic text-neutral-300">{cfg.footerSlogan}</p>
+            <p className="italic font-bold text-neutral-200">{cfg.footerSlogan}</p>
           </div>
         </div>
       </footer>
@@ -1352,15 +1352,15 @@ export default function App() {
           <div onClick={() => setCartOpen(false)} className="absolute inset-0 bg-[#2D1C12]/60 backdrop-blur-sm" />
           <div className="absolute right-0 top-0 bottom-0 w-full max-w-md bg-[#FAF5ED] border-l border-[#E5D9C8] shadow-2xl flex flex-col text-[#2D1C12]">
             <div className="bg-[#FFFDF8] border-b border-[#E5D9C8] text-[#2D1C12] px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <svg className="w-5 h-5 text-[#B57C2E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <svg className="w-5 h-5 shrink-0 text-[#B57C2E]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
                   />
                 </svg>
-                <h3 className="text-sm font-bold uppercase tracking-wider">Your Shopping Cart</h3>
+                <h3 className="text-sm font-extrabold uppercase tracking-wider truncate">Your Shopping Cart</h3>
               </div>
               <button
                 type="button"
@@ -1559,7 +1559,7 @@ export default function App() {
       />
 
       {/* ==================== TOAST NOTIFICATIONS ==================== */}
-      <div className="fixed top-6 right-6 z-[60] space-y-2 pointer-events-none">
+      <div className="fixed top-6 right-3 sm:right-6 left-3 sm:left-auto z-[60] space-y-2 pointer-events-none flex flex-col items-end">
         {toasts.map((t) => {
           const bg =
             t.type === 'error'
@@ -1570,7 +1570,7 @@ export default function App() {
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto ${bg} border px-4 py-3 rounded-lg shadow-xl text-xs sm:text-sm font-medium flex items-center gap-2 max-w-xs modal-fade`}
+              className={`pointer-events-auto ${bg} border px-4 py-3 rounded-lg shadow-xl text-xs sm:text-sm font-bold flex items-center gap-2 max-w-sm w-full sm:w-auto break-words modal-fade`}
             >
               <span>{t.message}</span>
             </div>

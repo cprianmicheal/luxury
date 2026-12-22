@@ -135,18 +135,18 @@ export const PageViews: React.FC<PageViewsProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search furniture..."
-              className="px-4 py-2 text-xs sm:text-sm bg-[#FAF5ED] border border-[#E5D9C8] text-[#2D1C12] placeholder:text-[#7A6555] rounded-full focus:outline-none focus:border-[#D19A4A] w-48 sm:w-56"
+              className="px-4 py-2 text-xs sm:text-sm font-semibold bg-[#FAF5ED] border border-[#E5D9C8] text-[#2D1C12] placeholder:text-[#7A6555] rounded-full focus:outline-none focus:border-[#D19A4A] w-full sm:w-56 min-w-0"
             />
             <select
               value={sortMode}
               onChange={(e) => onSortChange(e.target.value)}
-              className="px-4 py-2 text-xs sm:text-sm bg-[#FAF5ED] border border-[#E5D9C8] text-[#2D1C12] rounded-full focus:outline-none focus:border-[#D19A4A]"
+              className="px-4 py-2 text-xs sm:text-sm font-semibold bg-[#FAF5ED] border border-[#E5D9C8] text-[#2D1C12] rounded-full focus:outline-none focus:border-[#D19A4A] w-full sm:w-auto"
             >
               <option value="featured">Featured First</option>
               <option value="price-asc">Price: Low to High</option>
@@ -215,7 +215,7 @@ export const PageViews: React.FC<PageViewsProps> = ({
                       aria-label={`Add ${product.name} to cart`}
                       className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-[#D19A4A] hover:bg-[#B57C2E] text-[#23140B] border border-[#E5D9C8]/80 flex items-center justify-center shadow-md transition active:scale-95"
                     >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
+                      <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
                       </svg>
                     </button>
@@ -345,7 +345,7 @@ export const PageViews: React.FC<PageViewsProps> = ({
                 <li>&bull; Exact room measurements &amp; layout planning</li>
                 <li>&bull; Kiln-dried Mahogany, Iroko &amp; HDF cabinetry</li>
                 <li>&bull; Turkish velvet, linen &amp; natural leather swatches</li>
-                <li>&bull; White-glove delivery across Lagos, Abuja &amp; Nigeria</li>
+                <li>&bull; White-glove delivery across Owerri, Lagos, Abuja &amp; Nigeria</li>
               </ul>
             </div>
             <div className="rounded-xl overflow-hidden border border-[#E5D9C8] h-52 bg-[#FFFDF8]">
@@ -535,7 +535,7 @@ export const PageViews: React.FC<PageViewsProps> = ({
               Our Projects
             </h1>
             <p className="text-xs sm:text-sm text-[#6E5849] mt-2 max-w-xl leading-relaxed">
-              {cfg.craftsmanshipDesc} Explore residential &amp; corporate interiors fitted across Lagos and Abuja.
+              {cfg.craftsmanshipDesc} Explore residential &amp; corporate interiors fitted across Owerri, Lagos, and Abuja.
             </p>
           </div>
           <button
@@ -624,7 +624,7 @@ export const PageViews: React.FC<PageViewsProps> = ({
               <strong className="text-[#2D1C12]">NORVIK FURNITURE AND INTERIORS</strong> is a Nigerian bespoke furniture studio dedicated to creating enduring living spaces. Using seasoned kiln-dried hardwood, Italian upholstery fabrics, and precision joinery, we craft pieces meant to last for generations.
             </p>
             <p className="text-xs sm:text-sm text-[#6E5849] leading-relaxed">
-              From plush living room sofas and solid mahogany bed frames to fitted kitchen cabinetry and executive suites, every detail is thoughtfully built in our Lagos workshop.
+              From plush living room sofas and solid mahogany bed frames to fitted kitchen cabinetry and executive suites, every detail is thoughtfully built in our Owerri workshop.
             </p>
             <div className="grid grid-cols-3 gap-4 pt-2">
               <div className="bg-[#FAF5ED] border border-[#E5D9C8] rounded-xl p-4 text-center">
@@ -657,7 +657,7 @@ export const PageViews: React.FC<PageViewsProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {[
-            { title: 'Fast & Reliable Delivery', desc: 'Safe white-glove delivery & installation across Lagos, Abuja & Nigeria.' },
+            { title: 'Fast & Reliable Delivery', desc: 'Safe white-glove delivery & installation across Owerri, Lagos, Abuja & Nigeria.' },
             { title: 'Secure Online Payment', desc: 'Direct bank transfer, card payment, and flexible deposit options.' },
             { title: 'Professional Support', desc: 'Dedicated interior advisors available Mon – Sat, 8am – 7pm.' },
             { title: 'Custom Designs', desc: 'Tailored to match your room dimensions, fabric & wood finish.' },
@@ -706,18 +706,18 @@ export const PageViews: React.FC<PageViewsProps> = ({
 
             <div className="space-y-3 text-xs">
               <div className="bg-[#FFFDF8] border border-[#E5D9C8] rounded-xl p-4 space-y-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#7A6555]">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#7A6555]">
                   Phone &amp; Showroom Hours
                 </div>
-                <div className="text-[#2D1C12] font-semibold text-sm">{cfg.phone}</div>
-                <div className="text-[#6E5849]">{cfg.hours}</div>
+                <div className="text-[#2D1C12] font-bold text-sm">{cfg.phone}</div>
+                <div className="text-[#2D1C12]/80 font-semibold">{cfg.hours}</div>
               </div>
-              <div className="bg-[#FFFDF8] border border-[#E5D9C8] rounded-xl p-4 space-y-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#7A6555]">
+              <div className="bg-[#FFFDF8] border border-[#E5D9C8] rounded-xl p-4 space-y-1 break-words">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#7A6555]">
                   Email &amp; Address
                 </div>
-                <div className="text-[#2D1C12] font-semibold text-sm">{cfg.email}</div>
-                <div className="text-[#6E5849]">{cfg.address}</div>
+                <div className="text-[#2D1C12] font-bold text-sm">{cfg.email}</div>
+                <div className="text-[#2D1C12] font-bold">{cfg.address}</div>
               </div>
             </div>
           </div>

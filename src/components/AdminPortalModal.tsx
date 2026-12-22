@@ -161,6 +161,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const [pSections, setPSections] = useState<ProductSection[]>(['new-arrivals', 'all-products']);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [importingCatalog, setImportingCatalog] = useState(false);
   const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
   const [dragOverSection, setDragOverSection] = useState<ProductSection | null>(null);
 
@@ -659,6 +660,99 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
         : `Product published under "${chosenCat.name}"!`
     );
     resetProductForm();
+  };
+
+  const handleExportCatalogBackup = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      siteConfig: store.siteConfig,
+      categories: store.categories,
+      products: store.products,
+      projects: store.projects,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'norvik-catalog-backup.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    onShowToast('Catalog backup downloaded! Import it on your deployed site.');
+  };
+
+  const handleImportCatalogBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportingCatalog(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Partial<StoreData>;
+      if (!Array.isArray(parsed.products) || !Array.isArray(parsed.categories)) {
+        onShowToast('Invalid backup file. Please choose norvik-catalog-backup.json.', 'error');
+        return;
+      }
+
+      const uploadIfDataUrl = async (
+        src: string,
+        name: string,
+        folder: 'products' | 'categories' | 'projects'
+      ): Promise<string> => {
+        if (!src || !src.startsWith('data:image/') || !supabaseReady || !adminToken) return src;
+        try {
+          const uploaded = await uploadAdminImage({ dataUrl: src, fileName: name, folder }, adminToken);
+          return uploaded.url;
+        } catch {
+          return src;
+        }
+      };
+
+      const nextCategories: Category[] = [];
+      for (const c of parsed.categories) {
+        nextCategories.push({
+          ...c,
+          image: await uploadIfDataUrl(c.image, c.name || c.id, 'categories'),
+        });
+      }
+
+      const nextProducts: Product[] = [];
+      for (const p of parsed.products) {
+        nextProducts.push({
+          ...p,
+          image: await uploadIfDataUrl(p.image, p.name || p.id, 'products'),
+        });
+      }
+
+      const nextProjects: Project[] = [];
+      for (const pr of Array.isArray(parsed.projects) ? parsed.projects : store.projects) {
+        nextProjects.push({
+          ...pr,
+          image: await uploadIfDataUrl(pr.image, pr.title || pr.id, 'projects'),
+        });
+      }
+
+      const nextStore: StoreData = {
+        ...store,
+        siteConfig: parsed.siteConfig
+          ? { ...store.siteConfig, ...parsed.siteConfig }
+          : store.siteConfig,
+        categories: nextCategories,
+        products: nextProducts,
+        projects: nextProjects,
+      };
+      onUpdateStore(nextStore);
+      onShowToast(
+        supabaseReady
+          ? `Imported ${nextProducts.length} products & synced to Supabase globally!`
+          : `Imported ${nextProducts.length} products locally.`
+      );
+    } catch {
+      onShowToast('Could not read backup JSON file.', 'error');
+    } finally {
+      setImportingCatalog(false);
+    }
   };
 
   const assignProductToSection = (productId: string, sectionId: ProductSection) => {
@@ -2681,143 +2775,179 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
 
             {/* -------------------- 10. SITE SETTINGS -------------------- */}
             {activeTab === 'settings' && (
-              <form
-                onSubmit={handleSaveSettings}
-                className="bg-white p-6 border border-slate-200 rounded-xl space-y-5 text-xs max-w-4xl"
-              >
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Contact &amp; Showroom Details</h3>
-                  <p className="text-slate-500 mt-0.5">
-                    Changes update WhatsApp order routing, contact page, and footer immediately.
-                  </p>
-                </div>
+              <div className="space-y-6 max-w-4xl">
+                <form
+                  onSubmit={handleSaveSettings}
+                  className="bg-white p-6 border border-slate-200 rounded-xl space-y-5 text-xs"
+                >
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Contact &amp; Showroom Details</h3>
+                    <p className="text-slate-500 mt-0.5">
+                      Changes update WhatsApp order routing, contact page, and footer immediately.
+                    </p>
+                  </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Display Phone</label>
-                    <input
-                      type="text"
-                      value={cfgPhone}
-                      onChange={(e) => setCfgPhone(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">WhatsApp Number (digits)</label>
-                    <input
-                      type="text"
-                      value={cfgWhatsapp}
-                      onChange={(e) => setCfgWhatsapp(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Operating Hours</label>
-                    <input
-                      type="text"
-                      value={cfgHours}
-                      onChange={(e) => setCfgHours(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Support Email</label>
-                    <input
-                      type="email"
-                      value={cfgEmail}
-                      onChange={(e) => setCfgEmail(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Top Slogan</label>
-                    <input
-                      type="text"
-                      value={cfgSlogan}
-                      onChange={(e) => setCfgSlogan(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Footer Slogan</label>
-                    <input
-                      type="text"
-                      value={cfgFooterSlogan}
-                      onChange={(e) => setCfgFooterSlogan(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Showroom Address</label>
-                  <input
-                    type="text"
-                    value={cfgAddress}
-                    onChange={(e) => setCfgAddress(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Craftsmanship Heading</label>
-                    <input
-                      type="text"
-                      value={cfgCraftTitle}
-                      onChange={(e) => setCfgCraftTitle(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Craftsmanship Description</label>
-                    <input
-                      type="text"
-                      value={cfgCraftDesc}
-                      onChange={(e) => setCfgCraftDesc(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
-                  {confirmReset ? (
-                    <div className="flex items-center gap-2">
-                      <span className="text-red-700 font-semibold">Reset entire catalog?</span>
-                      <button
-                        type="button"
-                        onClick={handleResetDefaults}
-                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md font-semibold"
-                      >
-                        Yes, Reset
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmReset(false)}
-                        className="px-3 py-1.5 border border-slate-300 rounded-md text-slate-700"
-                      >
-                        No, Cancel
-                      </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Display Phone</label>
+                      <input
+                        type="text"
+                        value={cfgPhone}
+                        onChange={(e) => setCfgPhone(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                      />
                     </div>
-                  ) : (
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">WhatsApp Number (digits)</label>
+                      <input
+                        type="text"
+                        value={cfgWhatsapp}
+                        onChange={(e) => setCfgWhatsapp(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Operating Hours</label>
+                      <input
+                        type="text"
+                        value={cfgHours}
+                        onChange={(e) => setCfgHours(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Support Email</label>
+                      <input
+                        type="email"
+                        value={cfgEmail}
+                        onChange={(e) => setCfgEmail(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Top Slogan</label>
+                      <input
+                        type="text"
+                        value={cfgSlogan}
+                        onChange={(e) => setCfgSlogan(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Footer Slogan</label>
+                      <input
+                        type="text"
+                        value={cfgFooterSlogan}
+                        onChange={(e) => setCfgFooterSlogan(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Showroom Address</label>
+                    <input
+                      type="text"
+                      value={cfgAddress}
+                      onChange={(e) => setCfgAddress(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Craftsmanship Heading</label>
+                      <input
+                        type="text"
+                        value={cfgCraftTitle}
+                        onChange={(e) => setCfgCraftTitle(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Craftsmanship Description</label>
+                      <input
+                        type="text"
+                        value={cfgCraftDesc}
+                        onChange={(e) => setCfgCraftDesc(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+                    {confirmReset ? (
+                      <div className="flex items-center gap-2">
+                        <span className="text-red-700 font-semibold">Reset entire catalog?</span>
+                        <button
+                          type="button"
+                          onClick={handleResetDefaults}
+                          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md font-semibold"
+                        >
+                          Yes, Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReset(false)}
+                          className="px-3 py-1.5 border border-slate-300 rounded-md text-slate-700"
+                        >
+                          No, Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(true)}
+                        className="text-red-600 font-semibold hover:underline"
+                      >
+                        Reset to Default Data
+                      </button>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 bg-[#0F172A] hover:bg-gold-500 hover:text-onyx-900 text-white font-semibold px-6 py-2.5 rounded-lg transition"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Save Configuration</span>
+                    </button>
+                  </div>
+                </form>
+
+                <div className="bg-white p-6 border border-slate-200 rounded-xl space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Sync &amp; Move Catalog Images Between Preview and Live Site
+                      </h3>
+                      <p className="text-slate-500 mt-0.5">
+                        Export your products, categories, and uploaded images as a backup file here, then import it inside your live Vercel site&apos;s <span className="font-mono">/#manager</span> panel to push them straight into Supabase Storage. Existing orders &amp; accounts are preserved.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={() => setConfirmReset(true)}
-                      className="text-red-600 font-semibold hover:underline"
+                      onClick={handleExportCatalogBackup}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#0F172A] hover:bg-gold-500 hover:text-onyx-900 text-white font-semibold transition"
                     >
-                      Reset to Default Data
+                      <Download className="w-4 h-4" />
+                      <span>Export Catalog Backup (.json)</span>
                     </button>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1.5 bg-[#0F172A] hover:bg-gold-500 hover:text-onyx-900 text-white font-semibold px-6 py-2.5 rounded-lg transition"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Save Configuration</span>
-                  </button>
+                    <label className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-amber-50 hover:border-amber-500 text-slate-800 font-semibold cursor-pointer transition ${importingCatalog ? 'opacity-60 pointer-events-none' : ''}`}>
+                      <UploadCloud className="w-4 h-4" />
+                      <span>{importingCatalog ? 'Uploading & Syncing...' : 'Import Backup & Sync to Supabase'}</span>
+                      <input
+                        type="file"
+                        accept="application/json,.json"
+                        disabled={importingCatalog}
+                        onChange={handleImportCatalogBackup}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
-              </form>
+              </div>
             )}
           </div>
         </div>
